@@ -42,6 +42,11 @@ export default function Home() {
           title="ポップンSUDDEN計算"
           description="ポップン新筐体のSUDDEN+数値計算ツール"
         />
+        <Item
+          href="/count"
+          title="count"
+          description="タップでカウントアップするシンプルなカウンター"
+        />
       </div>
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
       <a href="https://ssdh233.me">Home</a>
