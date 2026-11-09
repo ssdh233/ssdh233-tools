@@ -23,7 +23,6 @@ const POOL = {
     "Lee Sin",
     "Jarvan IV",
     "Qiyana",
-    "Nocturne",
     "Pantheon",
     "Wukong",
   ],
