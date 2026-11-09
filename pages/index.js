@@ -47,6 +47,11 @@ export default function Home() {
           title="count"
           description="タップでカウントアップするシンプルなカウンター"
         />
+        <Item
+          href="/lol-pick"
+          title="LoL ランダムピック"
+          description="Worlds 2026のMID/JGチャンピオンからランダム選出"
+        />
       </div>
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
       <a href="https://ssdh233.me">Home</a>
