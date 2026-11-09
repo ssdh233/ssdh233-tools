@@ -765,7 +765,15 @@ function ProjectView({ project, onBack }) {
             </div>
           </>
         )}
-        <div className="real-cell" style={{ width: REAL_CELL_WIDTH }}>
+        <div
+          className="real-cell"
+          style={{ width: REAL_CELL_WIDTH }}
+          title={
+            real === null
+              ? undefined
+              : `平均ミス数: ${(s.counts.reduce((sum, n, m) => sum + n * m, 0) / s.plays).toFixed(2)}`
+          }
+        >
           {real === null ? (
             <span style={{ color: "#666" }}>-</span>
           ) : (
