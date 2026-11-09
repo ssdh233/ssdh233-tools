@@ -571,16 +571,21 @@ function ProjectView({ project, onBack }) {
     }
   }
 
-  // 項目の通過率（0〜1）。練習は入力値、本番は 通過数 / プレイ数
+  // 項目の通過率（0〜1）。練習は入力値（なければ本番の値で代用）、本番は 通過数 / プレイ数
   const rateOf = (it, kind) => {
-    if (kind === "practice") return parseRate(it.practice);
+    if (kind === "practice") {
+      const p = parseRate(it.practice);
+      return p !== null ? p : rateOf(it, "real");
+    }
     const s = stats[it.id];
     return s && s.plays > 0 ? s.passes / s.plays : null;
   };
+  // 練習の通過率が入っておらず、本番の値で代用しているか
+  const practiceFallback = (it) => parseRate(it.practice) === null && rateOf(it, "real") !== null;
   // 項目の「m ミスする確率」の分布。練習は失敗 = 1ミス、本番は記録のミス数の割合
   const distOf = (it, kind) => {
     if (kind === "practice") {
-      const p = parseRate(it.practice);
+      const p = rateOf(it, "practice");
       return p === null ? null : [p, 1 - p];
     }
     const s = stats[it.id];
@@ -644,6 +649,7 @@ function ProjectView({ project, onBack }) {
   })();
   const totalRates = collectRates(rateItems);
   const practiceMissing = rateItems.length - totalRates.practice.length;
+  const practiceFallbackCount = rateItems.filter(practiceFallback).length;
   const realMissing = rateItems.length - totalRates.real.length;
 
   const groups = groupItems(items);
@@ -747,7 +753,15 @@ function ProjectView({ project, onBack }) {
               className={`view-cell${practiceInvalid ? " invalid" : ""}`}
               style={{ width: RATE_INPUT_WIDTH, fontVariantNumeric: "tabular-nums" }}
             >
-              {it.practice === "" ? <span className="empty">-</span> : `${it.practice}%`}
+              {it.practice !== "" ? (
+                `${it.practice}%`
+              ) : practiceFallback(it) ? (
+                <span className="empty" title="練習の通過率がないので本番の値を使っています">
+                  ({formatPracticeRate(real)}%)
+                </span>
+              ) : (
+                <span className="empty">-</span>
+              )}
             </div>
           </>
         )}
@@ -909,7 +923,12 @@ function ProjectView({ project, onBack }) {
             )}
             {practiceMissing > 0 && (
               <p style={{ color: "#e0a060", fontSize: 13 }}>
-                練習の通過率が未入力または不正な項目が {practiceMissing} 件あり、練習の計算から除外しています。
+                練習・本番とも通過率がない項目が {practiceMissing} 件あり、練習の計算から除外しています。
+              </p>
+            )}
+            {practiceFallbackCount > 0 && (
+              <p style={{ color: "#999", fontSize: 13 }}>
+                練習の通過率がない {practiceFallbackCount} 件は、本番の通過率で代用しています。
               </p>
             )}
             {realMissing > 0 && records.length > 0 && (
