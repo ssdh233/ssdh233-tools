@@ -57,14 +57,15 @@ function shuffle(arr) {
 }
 
 export default function LolPick() {
-  const [counts, setCounts] = useState({});
+  // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
+  const [records, setRecords] = useState({});
   const [picked, setPicked] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      setCounts(saved.counts || {});
+      setRecords(saved.records || {});
       setPicked(saved.picked || null);
     } catch (e) {}
     setLoaded(true);
@@ -73,35 +74,53 @@ export default function LolPick() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ counts, picked }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ records, picked }));
     } catch (e) {}
-  }, [counts, picked, loaded]);
+  }, [records, picked, loaded]);
 
-  const getCount = (role, name) => counts[key(role, name)] || 0;
-  const addCount = (role, name, diff) =>
-    setCounts((c) => ({
-      ...c,
-      [key(role, name)]: Math.max(0, (c[key(role, name)] || 0) + diff),
-    }));
+  const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
+  const addRecord = (role, name, field, diff) =>
+    setRecords((r) => {
+      const cur = r[key(role, name)] || { w: 0, l: 0 };
+      return {
+        ...r,
+        [key(role, name)]: { ...cur, [field]: Math.max(0, cur[field] + diff) },
+      };
+    });
+  const games = (role, name) => {
+    const { w, l } = getRecord(role, name);
+    return w + l;
+  };
+  const sumRecords = (roles) => {
+    const total = { w: 0, l: 0 };
+    for (const role of roles)
+      for (const name of POOL[role]) {
+        const { w, l } = getRecord(role, name);
+        total.w += w;
+        total.l += l;
+      }
+    return total;
+  };
 
   const pick = () => {
     const result = {};
     for (const role of Object.keys(PICK_COUNT)) {
-      result[role] = shuffle(POOL[role]).slice(
-        0,
-        PICK_COUNT[role]
-      );
+      result[role] = shuffle(POOL[role]).slice(0, PICK_COUNT[role]);
     }
     setPicked(result);
   };
 
-  const resetCounts = () => {
-    if (confirm("プレイ回数を全部リセットしますか？")) setCounts({});
+  const resetRecords = () => {
+    if (confirm("勝敗記録を全部リセットしますか？")) setRecords({});
   };
 
   return (
     <div style={{ maxWidth: 480, margin: "0 auto", padding: 16 }}>
       <h2>LoL ランダムピック</h2>
+
+      <div style={{ fontSize: 18, marginBottom: 12 }}>
+        合計: <WinLoss record={sumRecords(Object.keys(POOL))} />
+      </div>
 
       <button onClick={pick} style={{ fontSize: 20, padding: "8px 24px" }}>
         ランダム選出 (MID {PICK_COUNT.mid} / JG {PICK_COUNT.jg})
@@ -111,14 +130,15 @@ export default function LolPick() {
         Object.keys(PICK_COUNT).map((role) => (
           <div key={role} style={{ marginTop: 16 }}>
             <h3 style={{ marginBottom: 4 }}>{ROLE_LABEL[role]}</h3>
-            {[...picked[role]]
-              .sort((a, b) => getCount(role, a) - getCount(role, b))
+            {picked[role]
+              .filter((name) => POOL[role].includes(name))
+              .sort((a, b) => games(role, a) - games(role, b))
               .map((name) => (
                 <Row
                   key={name}
                   name={name}
-                  count={getCount(role, name)}
-                  onAdd={(d) => addCount(role, name, d)}
+                  record={getRecord(role, name)}
+                  onAdd={(field, d) => addRecord(role, name, field, d)}
                   big
                 />
               ))}
@@ -131,25 +151,39 @@ export default function LolPick() {
       {Object.keys(POOL).map((role) => (
         <div key={role} style={{ marginBottom: 16 }}>
           <h4 style={{ marginBottom: 4 }}>
-            {ROLE_LABEL[role]} ({POOL[role].length})
+            {ROLE_LABEL[role]} ({POOL[role].length}) —{" "}
+            <WinLoss record={sumRecords([role])} />
           </h4>
           {POOL[role].map((name) => (
             <Row
               key={name}
               name={name}
-              count={getCount(role, name)}
-              onAdd={(d) => addCount(role, name, d)}
+              record={getRecord(role, name)}
+              onAdd={(field, d) => addRecord(role, name, field, d)}
             />
           ))}
         </div>
       ))}
 
-      <button onClick={resetCounts}>プレイ回数リセット</button>
+      <button onClick={resetRecords}>勝敗記録リセット</button>
     </div>
   );
 }
 
-function Row({ name, count, onAdd, big }) {
+function WinLoss({ record: { w, l } }) {
+  const n = w + l;
+  return (
+    <span>
+      <b style={{ color: "#2185d0" }}>{w}勝</b>{" "}
+      <b style={{ color: "#db2828" }}>{l}敗</b>
+      <span style={{ color: "gray", marginLeft: 6, fontWeight: "normal" }}>
+        {n ? `勝率 ${Math.round((w / n) * 100)}%` : "-"}
+      </span>
+    </span>
+  );
+}
+
+function Row({ name, record, onAdd, big }) {
   const size = big ? 48 : 32;
   return (
     <div
@@ -170,16 +204,48 @@ function Row({ name, count, onAdd, big }) {
         height={size}
         style={{ borderRadius: 4 }}
       />
-      <span style={{ flex: 1 }}>{name}</span>
-      <button onClick={() => onAdd(-1)} style={{ width: 32, height: 32 }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <div>{name}</div>
+        <div style={{ fontSize: 12 }}>
+          <WinLoss record={record} />
+        </div>
+      </span>
+      <Counter
+        label="勝"
+        color="#2185d0"
+        value={record.w}
+        onAdd={(d) => onAdd("w", d)}
+      />
+      <Counter
+        label="負"
+        color="#db2828"
+        value={record.l}
+        onAdd={(d) => onAdd("l", d)}
+      />
+    </div>
+  );
+}
+
+function Counter({ label, color, value, onAdd }) {
+  return (
+    <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
+      <button onClick={() => onAdd(-1)} style={{ width: 28, height: 32 }}>
         -
       </button>
-      <span style={{ width: 32, textAlign: "center", fontWeight: "bold" }}>
-        {count}
-      </span>
-      <button onClick={() => onAdd(1)} style={{ width: 32, height: 32 }}>
-        +
+      <button
+        onClick={() => onAdd(1)}
+        style={{
+          minWidth: 44,
+          height: 32,
+          color: "white",
+          background: color,
+          border: "none",
+          borderRadius: 4,
+          fontWeight: "bold",
+        }}
+      >
+        {label} {value}
       </button>
-    </div>
+    </span>
   );
 }
