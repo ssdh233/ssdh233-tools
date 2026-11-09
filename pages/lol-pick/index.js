@@ -1,35 +1,48 @@
 import { useEffect, useState } from "react";
 
-// Worlds 2026 Main Event のピック数 (gol.gg, 2026-11-09 時点)
+// Worlds 2026 Main Event のピック数順 (gol.gg, 2026-11-09 時点)
 // mid: 3回以上, jungle: 11回以上
 const POOL = {
   mid: [
-    ["Orianna", 21],
-    ["Syndra", 18],
-    ["Viktor", 14],
-    ["Cassiopeia", 12],
-    ["Akali", 11],
-    ["Locke", 10],
-    ["Taliyah", 9],
-    ["Galio", 8],
-    ["Anivia", 7],
-    ["LeBlanc", 5],
-    ["Ryze", 5],
-    ["Annie", 5],
-    ["Ahri", 5],
-    ["Sylas", 4],
-    ["Aurora", 3],
+    "Orianna",
+    "Syndra",
+    "Viktor",
+    "Cassiopeia",
+    "Akali",
+    "Locke",
+    "Taliyah",
+    "Galio",
+    "Anivia",
+    "LeBlanc",
+    "Ryze",
+    "Annie",
+    "Ahri",
+    "Sylas",
+    "Aurora",
   ],
   jg: [
-    ["Lee Sin", 24],
-    ["Jarvan IV", 19],
-    ["Qiyana", 18],
-    ["Nocturne", 16],
-    ["Pantheon", 15],
-    ["Vi", 11],
-    ["Wukong", 11],
+    "Lee Sin",
+    "Jarvan IV",
+    "Qiyana",
+    "Nocturne",
+    "Pantheon",
+    "Vi",
+    "Wukong",
   ],
 };
+
+// アイコン画像 (Riot Data Dragon)
+const DDRAGON_VERSION = "16.22.1";
+const ICON_ID = {
+  "Lee Sin": "LeeSin",
+  "Jarvan IV": "JarvanIV",
+  LeBlanc: "Leblanc",
+  Wukong: "MonkeyKing",
+};
+const iconUrl = (name) =>
+  `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/img/champion/${
+    ICON_ID[name] || name
+  }.png`;
 
 const PICK_COUNT = { mid: 5, jg: 3 };
 const ROLE_LABEL = { mid: "MID", jg: "JUNGLE" };
@@ -77,7 +90,7 @@ export default function LolPick() {
   const pick = () => {
     const result = {};
     for (const role of Object.keys(PICK_COUNT)) {
-      result[role] = shuffle(POOL[role].map(([name]) => name)).slice(
+      result[role] = shuffle(POOL[role]).slice(
         0,
         PICK_COUNT[role]
       );
@@ -123,11 +136,10 @@ export default function LolPick() {
           <h4 style={{ marginBottom: 4 }}>
             {ROLE_LABEL[role]} ({POOL[role].length})
           </h4>
-          {POOL[role].map(([name, worlds]) => (
+          {POOL[role].map((name) => (
             <Row
               key={name}
               name={name}
-              sub={`Worlds ${worlds}`}
               count={getCount(role, name)}
               onAdd={(d) => addCount(role, name, d)}
             />
@@ -140,7 +152,8 @@ export default function LolPick() {
   );
 }
 
-function Row({ name, sub, count, onAdd, big }) {
+function Row({ name, count, onAdd, big }) {
+  const size = big ? 48 : 32;
   return (
     <div
       style={{
@@ -152,14 +165,15 @@ function Row({ name, sub, count, onAdd, big }) {
         borderBottom: "1px solid #eee",
       }}
     >
-      <span style={{ flex: 1 }}>
-        {name}
-        {sub && (
-          <span style={{ color: "gray", fontSize: "80%", marginLeft: 8 }}>
-            {sub}
-          </span>
-        )}
-      </span>
+      <img
+        src={iconUrl(name)}
+        alt={name}
+        title={name}
+        width={size}
+        height={size}
+        style={{ borderRadius: 4 }}
+      />
+      <span style={{ flex: 1 }}>{name}</span>
       <button onClick={() => onAdd(-1)} style={{ width: 32, height: 32 }}>
         -
       </button>
