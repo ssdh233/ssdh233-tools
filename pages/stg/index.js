@@ -771,7 +771,9 @@ function ProjectView({ project, onBack }) {
           title={
             real === null
               ? undefined
-              : `平均ミス数: ${(s.counts.reduce((sum, n, m) => sum + n * m, 0) / s.plays).toFixed(2)}`
+              : s.counts
+                  .map((n, m) => `${m}ミス: ${((n / s.plays) * 100).toFixed(1)}% (${n}/${s.plays})`)
+                  .join("\n")
           }
         >
           {real === null ? (
