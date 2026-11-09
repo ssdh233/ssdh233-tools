@@ -56,27 +56,85 @@ function shuffle(arr) {
   return a;
 }
 
+const newProject = (name, records = {}, picked = null) => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  name,
+  records,
+  picked,
+});
+
 export default function LolPick() {
+  // projects: [{ id, name, records, picked }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
-  const [records, setRecords] = useState({});
-  const [picked, setPicked] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [currentId, setCurrentId] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    let list = [];
+    let id = null;
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      setRecords(saved.records || {});
-      setPicked(saved.picked || null);
+      if (Array.isArray(saved.projects)) {
+        list = saved.projects;
+        id = saved.currentId;
+      } else if (saved.records) {
+        // プロジェクト導入前のデータを最初のプロジェクトに移す
+        list = [newProject("プロジェクト1", saved.records, saved.picked)];
+      }
     } catch (e) {}
+    if (!list.length) list = [newProject("プロジェクト1")];
+    if (!list.some((p) => p.id === id)) id = list[0].id;
+    setProjects(list);
+    setCurrentId(id);
     setLoaded(true);
   }, []);
 
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ records, picked }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ projects, currentId })
+      );
     } catch (e) {}
-  }, [records, picked, loaded]);
+  }, [projects, currentId, loaded]);
+
+  const project = projects.find((p) => p.id === currentId);
+  const records = project?.records || {};
+  const picked = project?.picked || null;
+
+  const updateProject = (patch) =>
+    setProjects((list) =>
+      list.map((p) =>
+        p.id === currentId
+          ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) }
+          : p
+      )
+    );
+  const setRecords = (fn) =>
+    updateProject((p) => ({ records: fn(p.records || {}) }));
+  const setPicked = (picked) => updateProject({ picked });
+
+  const addProject = () => {
+    const name = prompt("新しいプロジェクト名", `プロジェクト${projects.length + 1}`);
+    if (!name?.trim()) return;
+    const p = newProject(name.trim());
+    setProjects((list) => [...list, p]);
+    setCurrentId(p.id);
+  };
+  const renameProject = () => {
+    const name = prompt("プロジェクト名を変更", project.name);
+    if (!name?.trim()) return;
+    updateProject({ name: name.trim() });
+  };
+  const deleteProject = () => {
+    if (projects.length <= 1) return alert("最後のプロジェクトは削除できません");
+    if (!confirm(`「${project.name}」を削除しますか？記録も消えます。`)) return;
+    const rest = projects.filter((p) => p.id !== currentId);
+    setProjects(rest);
+    setCurrentId(rest[0].id);
+  };
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
   const addRecord = (role, name, field, diff) =>
@@ -111,12 +169,46 @@ export default function LolPick() {
   };
 
   const resetRecords = () => {
-    if (confirm("勝敗記録を全部リセットしますか？")) setRecords({});
+    if (confirm(`「${project.name}」の勝敗記録をリセットしますか？`))
+      setRecords(() => ({}));
   };
+
+  if (!project) return null;
 
   return (
     <div style={{ maxWidth: 480, margin: "0 auto", padding: 16 }}>
       <h2>LoL ランダムピック</h2>
+
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+          marginBottom: 12,
+        }}
+      >
+        <select
+          value={currentId}
+          onChange={(e) => setCurrentId(e.target.value)}
+          style={{ fontSize: 16, height: 32, flex: "1 1 160px", minWidth: 0 }}
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <button onClick={addProject} style={{ height: 32 }}>
+          新規
+        </button>
+        <button onClick={renameProject} style={{ height: 32 }}>
+          名前変更
+        </button>
+        <button onClick={deleteProject} style={{ height: 32 }}>
+          削除
+        </button>
+      </div>
 
       <div style={{ fontSize: 18, marginBottom: 12 }}>
         合計: <WinLoss record={sumRecords(Object.keys(POOL))} />
