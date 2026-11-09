@@ -16,7 +16,6 @@ const POOL = {
     "LeBlanc",
     "Ryze",
     "Annie",
-    "Ahri",
     "Sylas",
     "Aurora",
   ],
@@ -26,7 +25,6 @@ const POOL = {
     "Qiyana",
     "Nocturne",
     "Pantheon",
-    "Vi",
     "Wukong",
   ],
 };
