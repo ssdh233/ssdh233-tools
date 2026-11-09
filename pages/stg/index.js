@@ -41,6 +41,7 @@ const isStage = (it) => it.type === "stage";
 const STAGE_LIST_WIDTH = 240;
 const RATE_INPUT_WIDTH = 88;
 const REAL_CELL_WIDTH = 120;
+const PRACTICE_BUTTON_WIDTH = 52;
 
 // 通過率の文字列を 0〜1 の数値にする。不正な値なら null
 function parseRate(rate) {
@@ -397,6 +398,73 @@ function RecordDialog({ items, stageKey, editing = null, onCancel, onSubmit }) {
   );
 }
 
+// 練習セッションのダイアログ。成功・失敗を数えて、完了で練習の通過率にする
+function PracticeDialog({ item, onCancel, onSubmit }) {
+  const [success, setSuccess] = useState(0);
+  const [fail, setFail] = useState(0);
+  const total = success + fail;
+  const rate = total > 0 ? success / total : null;
+
+  return (
+    <div className="overlay" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="dialog" style={{ width: 400 }}>
+        <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>
+          練習<span style={{ color: "#7aa2f7" }}>（{item.name || "名前なし"}）</span>
+        </h2>
+        <p style={{ color: "#999", fontSize: 13, margin: "0 0 16px" }}>
+          成功・失敗を押して数え、「完了」でこのセッションの通過率を練習の通過率にします。
+          {item.practice !== "" && <>（今の値: {item.practice}%）</>}
+        </p>
+
+        <div style={{ display: "flex", gap: 12 }}>
+          {[
+            { label: "成功", count: success, set: setSuccess, cls: "practice-success" },
+            { label: "失敗", count: fail, set: setFail, cls: "practice-fail" },
+          ].map((b) => (
+            <div key={b.label} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+              <button className={`practice-big ${b.cls}`} onClick={() => b.set((n) => n + 1)}>
+                <span>{b.label}</span>
+                <span className="practice-count">{b.count}</span>
+              </button>
+              <button
+                style={{ fontSize: 12, padding: "2px 0" }}
+                disabled={b.count === 0}
+                onClick={() => b.set((n) => Math.max(0, n - 1))}
+              >
+                −1
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ textAlign: "center", margin: "16px 0 0", fontVariantNumeric: "tabular-nums" }}>
+          {rate === null ? (
+            <span style={{ color: "#666" }}>通過率 -</span>
+          ) : (
+            <>
+              通過率 <b style={{ fontSize: 20 }}>{formatPracticeRate(rate)}%</b>
+              <span style={{ color: "#888", fontSize: 12 }}>
+                {" "}
+                ({success}/{total})
+              </span>
+            </>
+          )}
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <button onClick={onCancel}>キャンセル</button>
+          <button className="primary" disabled={total === 0} onClick={() => onSubmit(formatPracticeRate(rate))}>
+            完了
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 0〜1 の通過率を、練習の入力欄と同じ「%の数値文字列」にする（小数1桁まで）
+const formatPracticeRate = (rate) => String(Math.round(rate * 1000) / 10);
+
 // 1つのプロジェクトの画面
 function ProjectView({ project, onBack }) {
   const [items, setItems] = usePersistentState(itemsKey(project.id), [], (list) => list.map(migrate));
@@ -407,6 +475,8 @@ function ProjectView({ project, onBack }) {
   const [recordTarget, setRecordTarget] = useState(null);
   // 編集中の記録ID
   const [editingId, setEditingId] = useState(null);
+  // 練習ダイアログを開いている項目ID
+  const [practiceId, setPracticeId] = useState(null);
   const editingRecord = records.find((r) => r.id === editingId) || null;
 
   const updateItem = (id, patch) =>
@@ -693,6 +763,12 @@ function ProjectView({ project, onBack }) {
             </>
           )}
         </div>
+        <button
+          style={{ width: PRACTICE_BUTTON_WIDTH, padding: "4px 0", fontSize: 13, flexShrink: 0 }}
+          onClick={() => setPracticeId(it.id)}
+        >
+          練習
+        </button>
         {menu}
       </div>
     );
@@ -735,6 +811,7 @@ function ProjectView({ project, onBack }) {
               <span style={{ flex: 1 }}>項目</span>
               <span style={{ width: RATE_INPUT_WIDTH }}>練習 (%)</span>
               <span style={{ width: REAL_CELL_WIDTH, paddingLeft: 4 }}>本番（通過/プレイ）</span>
+              <span style={{ width: PRACTICE_BUTTON_WIDTH }} />
               <span style={{ width: 32 }} />
             </div>
 
@@ -925,6 +1002,16 @@ function ProjectView({ project, onBack }) {
           stageKey={recordTarget === "all" ? null : recordTarget}
           onCancel={() => setRecordTarget(null)}
           onSubmit={submitRecord}
+        />
+      )}
+      {practiceId && itemById[practiceId] && (
+        <PracticeDialog
+          item={itemById[practiceId]}
+          onCancel={() => setPracticeId(null)}
+          onSubmit={(practice) => {
+            updateItem(practiceId, { practice });
+            setPracticeId(null);
+          }}
         />
       )}
     </>
@@ -1211,6 +1298,27 @@ function GlobalStyles() {
           width: 16px;
           height: 16px;
           accent-color: #e06c75;
+        }
+        .practice-big {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          padding: 16px 0;
+          font-size: 16px;
+          border-radius: 10px;
+        }
+        .practice-count {
+          font-size: 32px;
+          font-variant-numeric: tabular-nums;
+        }
+        .practice-success {
+          color: #9ece6a;
+          border-color: #4d6b2f;
+        }
+        .practice-fail {
+          color: #e06c75;
+          border-color: #6b2f35;
         }
         .new-badge {
           margin-left: 8px;
