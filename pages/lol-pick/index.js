@@ -36,10 +36,18 @@ const ICON_ID = {
   LeBlanc: "Leblanc",
   Wukong: "MonkeyKing",
 };
+const championId = (name) => ICON_ID[name] || name;
 const iconUrl = (name) =>
-  `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/img/champion/${
-    ICON_ID[name] || name
-  }.png`;
+  `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/img/champion/${championId(
+    name
+  )}.png`;
+
+// OP.GG のビルドページ
+const OPGG_POSITION = { mid: "mid", jg: "jungle" };
+const opggUrl = (role, name) =>
+  `https://op.gg/lol/champions/${championId(name).toLowerCase()}/build/${
+    OPGG_POSITION[role]
+  }`;
 
 const PICK_COUNT = { mid: 5, jg: 3 };
 const ROLE_LABEL = { mid: "MID", jg: "JUNGLE" };
@@ -228,6 +236,7 @@ export default function LolPick() {
               .map((name) => (
                 <Row
                   key={name}
+                  role={role}
                   name={name}
                   record={getRecord(role, name)}
                   onAdd={(field, d) => addRecord(role, name, field, d)}
@@ -249,6 +258,7 @@ export default function LolPick() {
           {POOL[role].map((name) => (
             <Row
               key={name}
+              role={role}
               name={name}
               record={getRecord(role, name)}
               onAdd={(field, d) => addRecord(role, name, field, d)}
@@ -275,7 +285,7 @@ function WinLoss({ record: { w, l } }) {
   );
 }
 
-function Row({ name, record, onAdd, big }) {
+function Row({ role, name, record, onAdd, big }) {
   const size = big ? 48 : 32;
   return (
     <div
@@ -288,14 +298,21 @@ function Row({ name, record, onAdd, big }) {
         borderBottom: "1px solid #eee",
       }}
     >
-      <img
-        src={iconUrl(name)}
-        alt={name}
-        title={name}
-        width={size}
-        height={size}
-        style={{ borderRadius: 4 }}
-      />
+      <a
+        href={opggUrl(role, name)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${name} (OP.GG)`}
+        style={{ display: "flex" }}
+      >
+        <img
+          src={iconUrl(name)}
+          alt={name}
+          width={size}
+          height={size}
+          style={{ borderRadius: 4 }}
+        />
+      </a>
       <span style={{ flex: 1, minWidth: 0 }}>
         <div>{name}</div>
         <div style={{ fontSize: 12 }}>
