@@ -84,6 +84,18 @@ function countMisses(missed) {
   return counts;
 }
 
+// クリアライン: 残りの項目で goal ミス以下に収まる確率が line 以上になる、
+// 「ここまでのミス数」の上限 k と、その時の確率 p。0ミスでも届かなければ null
+function clearLine(dists, goal, line) {
+  const list = atMostList(dists);
+  for (let k = goal; k >= 0; k--) {
+    const rest = goal - k;
+    const p = rest < list.length ? list[rest] : 1;
+    if (p >= line) return { k, p };
+  }
+  return null;
+}
+
 const hasAnyRate = (ratesByKind) => KINDS.some((k) => ratesByKind[k.key].length > 0);
 
 // 「k ミス以下」の確率を練習・本番で並べた表
@@ -648,6 +660,17 @@ function ProjectView({ project, onBack }) {
     return slice.filter((it) => !isStage(it));
   })();
   const totalRates = collectRates(rateItems);
+
+  // クリア目標: [目標ミス数, ライン(%)]。各面の開始時に何ミス以内ならラインを超えるかを出す
+  const [goal, setGoal] = usePersistentState(`stg-goal:${project.id}`, ["8", "10"]);
+  const goalMiss = /^\d+$/.test(String(goal[0]).trim()) ? Number(goal[0]) : null;
+  const goalLine = parseRate(goal[1]);
+  const rateItemPos = Object.fromEntries(rateItems.map((it, i) => [it.id, i]));
+  // グループの最初の項目から、集計範囲の最後までの通過率。範囲外なら null
+  const remainingRatesOf = (g) => {
+    const first = g.rows.find((r) => rateItemPos[r.it.id] != null);
+    return first ? collectRates(rateItems.slice(rateItemPos[first.it.id])) : null;
+  };
   const practiceMissing = rateItems.length - totalRates.practice.length;
   const practiceFallbackCount = rateItems.filter(practiceFallback).length;
   const realMissing = rateItems.length - totalRates.real.length;
@@ -841,6 +864,7 @@ function ProjectView({ project, onBack }) {
 
             {groups.map((g) => {
               const stageRates = g.stage ? collectRates(g.rows.map((r) => r.it)) : null;
+              const remaining = goalMiss !== null && goalLine !== null ? remainingRatesOf(g) : null;
               return (
                 <div key={g.key} style={{ marginBottom: 24 }}>
                   {/* ステージ見出し（全幅） */}
@@ -849,6 +873,36 @@ function ProjectView({ project, onBack }) {
                   <div style={{ display: "flex", gap: 24, alignItems: "flex-start" }}>
                     {/* 左: このステージの「k ミス以下」の確率 */}
                     <div style={{ width: STAGE_LIST_WIDTH, flexShrink: 0 }}>
+                      {remaining && hasAnyRate(remaining) && (
+                        <div className="clear-line" title={`この面の開始時点で何ミス以内なら、最後まで${goalMiss}ミス以下で終わる確率が${goal[1]}%以上か`}>
+                          <div className="clear-line-title">
+                            {goalMiss}ミスクリア {goal[1]}%ライン（面開始時）
+                          </div>
+                          {KINDS.map((k) => {
+                            if (remaining[k.key].length === 0)
+                              return (
+                                <div key={k.key} className="clear-line-row">
+                                  <span>{k.label}</span>
+                                  <span className="empty">-</span>
+                                </div>
+                              );
+                            const r = clearLine(remaining[k.key], goalMiss, goalLine);
+                            return (
+                              <div key={k.key} className="clear-line-row">
+                                <span>{k.label}</span>
+                                {r ? (
+                                  <span>
+                                    <b>{r.k}ミス以内</b>
+                                    <span className="sub"> {formatPercent(r.p)}</span>
+                                  </span>
+                                ) : (
+                                  <span style={{ color: "#e06c75" }}>届かない</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                       {stageRates && hasAnyRate(stageRates) && (
                         <MissTable ratesByKind={stageRates} compact maxMiss={5} />
                       )}
@@ -926,6 +980,23 @@ function ProjectView({ project, onBack }) {
                 "全項目を通した時のミス数"
               )}
             </h2>
+            <div className="goal-settings">
+              目標
+              <input
+                className={goalMiss === null ? "invalid" : ""}
+                inputMode="numeric"
+                value={goal[0]}
+                onChange={(e) => setGoal([e.target.value, goal[1]])}
+              />
+              ミス以下でクリア、ライン
+              <input
+                className={goalLine === null ? "invalid" : ""}
+                inputMode="decimal"
+                value={goal[1]}
+                onChange={(e) => setGoal([goal[0], e.target.value])}
+              />
+              %
+            </div>
             {!hasAnyRate(totalRates) ? (
               <p style={{ color: "#999" }}>通過率を入力すると計算されます。</p>
             ) : (
@@ -1327,6 +1398,44 @@ function GlobalStyles() {
           width: 16px;
           height: 16px;
           accent-color: #e06c75;
+        }
+        .clear-line {
+          margin-bottom: 10px;
+          padding: 6px 8px;
+          border: 1px solid #3d59a1;
+          border-radius: 6px;
+          font-size: 13px;
+        }
+        .clear-line-title {
+          color: #7aa2f7;
+          font-size: 12px;
+          margin-bottom: 2px;
+        }
+        .clear-line-row {
+          display: flex;
+          justify-content: space-between;
+          font-variant-numeric: tabular-nums;
+        }
+        .clear-line-row > span:first-child {
+          color: #999;
+        }
+        .clear-line .sub {
+          color: #888;
+          font-size: 12px;
+        }
+        .goal-settings {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          margin-bottom: 12px;
+          font-size: 13px;
+          color: #999;
+        }
+        .goal-settings input {
+          width: 44px;
+          padding: 2px 4px;
+          font-size: 13px;
+          text-align: right;
         }
         .practice-big {
           display: flex;
