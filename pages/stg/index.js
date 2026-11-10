@@ -652,25 +652,36 @@ function ProjectView({ project, onBack }) {
   const upToStage = stageList.find((st) => st.id === upToId) || stageList[stageList.length - 1] || null;
 
   // 選んだステージまで（最初の見出しより前の項目も含む）の項目
-  const rateItems = (() => {
-    if (!upToStage) return items.filter((it) => !isStage(it));
-    const end = items.indexOf(upToStage);
+  const itemsUpTo = (stage) => {
+    if (!stage) return items.filter((it) => !isStage(it));
+    const end = items.indexOf(stage);
     const nextStage = items.findIndex((it, i) => i > end && isStage(it));
     const slice = nextStage === -1 ? items : items.slice(0, nextStage);
     return slice.filter((it) => !isStage(it));
-  })();
+  };
+  const rateItems = itemsUpTo(upToStage);
   const totalRates = collectRates(rateItems);
 
-  // クリア目標: [目標ミス数, ライン(%)]。各面の開始時に何ミス以内ならラインを超えるかを出す
-  const [goal, setGoal] = usePersistentState(`stg-goal:${project.id}`, ["8", "10"]);
+  // クリア目標: [目標ミス数, ライン(%), 目標の面ID]。
+  // 各面の開始時に何ミス以内なら「目標の面まで目標ミス数以下」の確率がラインを超えるかを出す
+  const [goal, setGoal] = usePersistentState(`stg-goal:${project.id}`, ["8", "10", null]);
+  const setGoalAt = (i, v) => setGoal((g) => Object.assign([...g], { [i]: v }));
+  // 目標の面。未設定・削除済みなら「6面」という名前の面、なければ最後の面
+  const goalStage =
+    stageList.find((st) => st.id === goal[2]) ||
+    stageList.find((st) => st.name.trim() === "6面") ||
+    stageList[stageList.length - 1] ||
+    null;
+  const goalItems = itemsUpTo(goalStage);
   const goalMiss = /^\d+$/.test(String(goal[0]).trim()) ? Number(goal[0]) : null;
   const goalLine = parseRate(goal[1]);
-  const rateItemPos = Object.fromEntries(rateItems.map((it, i) => [it.id, i]));
-  // グループの最初の項目から、集計範囲の最後までの通過率。範囲外なら null
+  const goalItemPos = Object.fromEntries(goalItems.map((it, i) => [it.id, i]));
+  // グループの最初の項目から、目標の面の最後までの通過率。範囲外なら null
   const remainingRatesOf = (g) => {
-    const first = g.rows.find((r) => rateItemPos[r.it.id] != null);
-    return first ? collectRates(rateItems.slice(rateItemPos[first.it.id])) : null;
+    const first = g.rows.find((r) => goalItemPos[r.it.id] != null);
+    return first ? collectRates(goalItems.slice(goalItemPos[first.it.id])) : null;
   };
+  const goalStageName = goalStage ? goalStage.name || "（名前なし）" : "最後";
   const practiceMissing = rateItems.length - totalRates.practice.length;
   const practiceFallbackCount = rateItems.filter(practiceFallback).length;
   const realMissing = rateItems.length - totalRates.real.length;
@@ -874,9 +885,9 @@ function ProjectView({ project, onBack }) {
                     {/* 左: このステージの「k ミス以下」の確率 */}
                     <div style={{ width: STAGE_LIST_WIDTH, flexShrink: 0 }}>
                       {remaining && hasAnyRate(remaining) && (
-                        <div className="clear-line" title={`この面の開始時点で何ミス以内なら、最後まで${goalMiss}ミス以下で終わる確率が${goal[1]}%以上か`}>
+                        <div className="clear-line" title={`この面の開始時点で何ミス以内なら、${goalStageName}までを${goalMiss}ミス以下で終える確率が${goal[1]}%以上か`}>
                           <div className="clear-line-title">
-                            {goalMiss}ミスクリア {goal[1]}%ライン（面開始時）
+                            {goalStageName}まで{goalMiss}ミス {goal[1]}%ライン（面開始時）
                           </div>
                           {KINDS.map((k) => {
                             if (remaining[k.key].length === 0)
@@ -982,18 +993,34 @@ function ProjectView({ project, onBack }) {
             </h2>
             <div className="goal-settings">
               目標
+              {stageList.length > 0 && (
+                <>
+                  <select
+                    className="upto-select"
+                    value={goalStage ? goalStage.id : ""}
+                    onChange={(e) => setGoalAt(2, e.target.value)}
+                  >
+                    {stageList.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name || "（名前なし）"}
+                      </option>
+                    ))}
+                  </select>
+                  まで
+                </>
+              )}
               <input
                 className={goalMiss === null ? "invalid" : ""}
                 inputMode="numeric"
                 value={goal[0]}
-                onChange={(e) => setGoal([e.target.value, goal[1]])}
+                onChange={(e) => setGoalAt(0, e.target.value)}
               />
               ミス以下でクリア、ライン
               <input
                 className={goalLine === null ? "invalid" : ""}
                 inputMode="decimal"
                 value={goal[1]}
-                onChange={(e) => setGoal([goal[0], e.target.value])}
+                onChange={(e) => setGoalAt(1, e.target.value)}
               />
               %
             </div>
