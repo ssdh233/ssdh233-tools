@@ -917,9 +917,9 @@ function ProjectView({ project, onBack }) {
                     {/* 左: このステージの「k ミス以下」の確率 */}
                     <div style={{ width: STAGE_LIST_WIDTH, flexShrink: 0 }}>
                       {remaining && hasAnyRate(remaining) && (
-                        <div className="clear-line" title={`この面の開始時点で何ミス以内なら、${goalStageName}までを${goalMiss}ミス以下で終える確率が${goal[1]}%以上か`}>
+                        <div className="clear-line" title={`この面の開始時点で何ミス以内ならクリア（${goalStageName}までを${goalMiss}ミス以下）できる確率が${goal[1]}%以上か`}>
                           <div className="clear-line-title">
-                            {goalStageName}まで{goalMiss}ミス {goal[1]}%ライン（面開始時）
+                            クリア {goal[1]}%ライン（面開始時）
                           </div>
                           {KINDS.map((k) => {
                             if (remaining[k.key].length === 0)
@@ -1024,7 +1024,7 @@ function ProjectView({ project, onBack }) {
               )}
             </h2>
             <div className="goal-settings">
-              目標
+              クリア条件:
               {stageList.length > 0 && (
                 <>
                   <select
@@ -1047,7 +1047,7 @@ function ProjectView({ project, onBack }) {
                 value={goal[0]}
                 onChange={(e) => setGoalAt(0, e.target.value)}
               />
-              ミス以下でクリア、ライン
+              ミス以下、ライン
               <input
                 className={goalLine === null ? "invalid" : ""}
                 inputMode="decimal"
@@ -1060,7 +1060,7 @@ function ProjectView({ project, onBack }) {
               <div style={{ marginBottom: 24 }}>
                 <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>到達ライン</h2>
                 <p style={{ color: "#999", fontSize: 12, margin: "0 0 6px" }}>
-                  {goalStageName}までを{goalMiss}ミス以内で進んだ時、その確率で到達できる一番先の項目
+                  {goalMiss}ミス以内で進んだ時、その確率で到達できる一番先の項目（{goalStageName}の最後まで行けばクリア）
                 </p>
                 <table className="reach-table">
                   <thead>
@@ -1081,7 +1081,7 @@ function ProjectView({ project, onBack }) {
                           if (r.done)
                             return (
                               <td key={k.key} style={{ color: "#9ece6a" }} title={formatPercent(r.p)}>
-                                {goalStageName}達成
+                                クリア
                               </td>
                             );
                           if (!r.it)
