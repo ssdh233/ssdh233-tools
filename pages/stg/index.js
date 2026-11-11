@@ -682,6 +682,38 @@ function ProjectView({ project, onBack }) {
     return first ? collectRates(goalItems.slice(goalItemPos[first.it.id])) : null;
   };
   const goalStageName = goalStage ? goalStage.name || "（名前なし）" : "最後";
+
+  // 到達ライン: 目標の面までの各項目について「その項目までを目標ミス数以下で通せる確率」を求め、
+  // 確率 X 以上で通せる一番遠い項目を出す。通過率のない項目は 0ミス扱い
+  const REACH_LEVELS = [0.01, 0.05, 0.1, 0.25, 0.5];
+  const reachOf = (kind) => {
+    if (goalMiss === null) return null;
+    const probs = []; // probs[i] = goalItems[i] までを goalMiss 以下で通す確率
+    let dp = [1];
+    let any = false;
+    for (const it of goalItems) {
+      const d = distOf(it, kind);
+      if (d) {
+        any = true;
+        dp = missDistribution([dp, d]).slice(0, goalMiss + 1);
+      }
+      probs.push(dp.reduce((a, b) => a + b, 0));
+    }
+    if (!any) return null;
+    return REACH_LEVELS.map((x) => {
+      let last = -1;
+      probs.forEach((p, i) => {
+        if (p >= x - 1e-12) last = i;
+      });
+      return {
+        x,
+        it: last >= 0 ? goalItems[last] : null,
+        done: last === goalItems.length - 1,
+        p: last >= 0 ? probs[last] : null,
+      };
+    });
+  };
+  const reach = Object.fromEntries(KINDS.map((k) => [k.key, reachOf(k.key)]));
   const practiceMissing = rateItems.length - totalRates.practice.length;
   const practiceFallbackCount = rateItems.filter(practiceFallback).length;
   const realMissing = rateItems.length - totalRates.real.length;
@@ -1024,6 +1056,54 @@ function ProjectView({ project, onBack }) {
               />
               %
             </div>
+            {goalMiss !== null && KINDS.some((k) => reach[k.key]) && (
+              <div style={{ marginBottom: 24 }}>
+                <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>到達ライン</h2>
+                <p style={{ color: "#999", fontSize: 12, margin: "0 0 6px" }}>
+                  {goalStageName}までを{goalMiss}ミス以内で進んだ時、その確率で到達できる一番先の項目
+                </p>
+                <table className="reach-table">
+                  <thead>
+                    <tr>
+                      <th />
+                      {KINDS.map((k) => (
+                        <th key={k.key}>{k.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {REACH_LEVELS.map((x, i) => (
+                      <tr key={x}>
+                        <td className="reach-level">{x * 100}%</td>
+                        {KINDS.map((k) => {
+                          const r = reach[k.key] && reach[k.key][i];
+                          if (!r) return <td key={k.key} className="empty">-</td>;
+                          if (r.done)
+                            return (
+                              <td key={k.key} style={{ color: "#9ece6a" }} title={formatPercent(r.p)}>
+                                {goalStageName}達成
+                              </td>
+                            );
+                          if (!r.it)
+                            return (
+                              <td key={k.key} style={{ color: "#e06c75" }}>
+                                届かない
+                              </td>
+                            );
+                          const st = stageOf[r.it.id] ? itemById[stageOf[r.it.id]] : null;
+                          return (
+                            <td key={k.key} title={formatPercent(r.p)}>
+                              {st && <div className="sub">{st.name || "（名前なし）"}</div>}
+                              {r.it.name || "（名前なし）"}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {!hasAnyRate(totalRates) ? (
               <p style={{ color: "#999" }}>通過率を入力すると計算されます。</p>
             ) : (
@@ -1457,6 +1537,36 @@ function GlobalStyles() {
           margin-bottom: 12px;
           font-size: 13px;
           color: #999;
+        }
+        .reach-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 13px;
+          table-layout: fixed;
+        }
+        .reach-table th {
+          color: #999;
+          font-size: 12px;
+          font-weight: normal;
+          text-align: left;
+          padding: 3px 4px;
+        }
+        .reach-table th:first-child {
+          width: 44px;
+        }
+        .reach-table td {
+          padding: 4px;
+          border-bottom: 1px solid #2a2a2a;
+          vertical-align: top;
+          word-break: break-all;
+        }
+        .reach-table .reach-level {
+          color: #999;
+          font-variant-numeric: tabular-nums;
+        }
+        .reach-table .sub {
+          color: #888;
+          font-size: 11px;
         }
         .goal-settings input {
           width: 44px;
