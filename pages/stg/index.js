@@ -608,7 +608,7 @@ function ProjectView({ project, onBack }) {
     const s = stageStats[id];
     if (!s || s.passes === 0) return "本番でこの面を通過した記録はまだありません";
     return [
-      `本番でこの面を通過: ${s.passes}回`,
+      `合計: ${s.passes}回`,
       ...s.counts.map((n, m) => `${m}ミス: ${n}回 (${((n / s.passes) * 100).toFixed(1)}%)`),
     ].join("\n");
   };
