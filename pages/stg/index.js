@@ -583,6 +583,36 @@ function ProjectView({ project, onBack }) {
     }
   }
 
+  // 面ごとの本番の通過記録: stageStats[ステージID] = { passes, counts }。counts[m] は「その面を m ミスで通過した回数」
+  // その面を最後まで通った記録だけ数える（面の途中や手前で END した記録は除く）
+  const stageStats = {};
+  items.forEach((st, i) => {
+    if (!isStage(st)) return;
+    const next = items.findIndex((it, j) => j > i && isStage(it));
+    const stageEnd = next === -1 ? items.length : next; // この面の項目は (i, stageEnd)
+    const ids = new Set(items.slice(i + 1, stageEnd).map((it) => it.id));
+    const s = { passes: 0, counts: [0] };
+    for (const r of records) {
+      if (r.stageId && r.stageId !== st.id) continue;
+      if (!r.played.some((id) => ids.has(id))) continue;
+      const endPos = r.endId != null && position[r.endId] != null ? position[r.endId] : Infinity;
+      if (endPos < stageEnd) continue;
+      const m = r.missed.filter((id) => ids.has(id)).length;
+      s.passes++;
+      while (s.counts.length <= m) s.counts.push(0);
+      s.counts[m]++;
+    }
+    stageStats[st.id] = s;
+  });
+  const stageTitle = (id) => {
+    const s = stageStats[id];
+    if (!s || s.passes === 0) return "本番でこの面を通過した記録はまだありません";
+    return [
+      `本番でこの面を通過: ${s.passes}回`,
+      ...s.counts.map((n, m) => `${m}ミス: ${n}回 (${((n / s.passes) * 100).toFixed(1)}%)`),
+    ].join("\n");
+  };
+
   // 項目の通過率（0〜1）。練習は入力値（なければ本番の値で代用）、本番は 通過数 / プレイ数
   const rateOf = (it, kind) => {
     if (kind === "practice") {
@@ -774,7 +804,7 @@ function ProjectView({ project, onBack }) {
               onChange={(e) => updateItem(it.id, { name: e.target.value })}
             />
           ) : (
-            <div className="stage-name view" style={{ flex: 1 }}>
+            <div className="stage-name view" style={{ flex: 1 }} title={stageTitle(it.id)}>
               {it.name || <span className="empty">（名前なし）</span>}
             </div>
           )}
