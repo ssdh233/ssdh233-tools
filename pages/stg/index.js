@@ -42,6 +42,11 @@ const STAGE_LIST_WIDTH = 240;
 const RATE_INPUT_WIDTH = 88;
 const REAL_CELL_WIDTH = 120;
 const PRACTICE_BUTTON_WIDTH = 52;
+const MEMO_BUTTON_WIDTH = 64;
+
+// 項目のメモ: [{ id, text, resolved }]。未解決のメモ
+const memosOf = (it) => it.memos || [];
+const unresolvedMemos = (it) => memosOf(it).filter((m) => !m.resolved);
 
 // 通過率の文字列を 0〜1 の数値にする。不正な値なら null
 function parseRate(rate) {
@@ -410,6 +415,81 @@ function RecordDialog({ items, stageKey, editing = null, onCancel, onSubmit }) {
   );
 }
 
+// メモのダイアログ。変更はその場で項目に保存する
+function MemoDialog({ item, onChange, onClose }) {
+  const [text, setText] = useState("");
+  const memos = memosOf(item);
+  const setMemos = (next) => onChange(next);
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setMemos([...memos, { id: genId(), text: t, resolved: false }]);
+    setText("");
+  };
+  const patch = (id, p) => setMemos(memos.map((m) => (m.id === id ? { ...m, ...p } : m)));
+
+  return (
+    <div className="overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog" style={{ width: 480 }}>
+        <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>
+          メモ<span style={{ color: "#7aa2f7" }}>（{item.name || "名前なし"}）</span>
+        </h2>
+        <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
+          チェックを入れると解決済みになります。未解決のメモがある項目は赤く表示されます。
+        </p>
+
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {memos.length === 0 && <p style={{ color: "#666", fontSize: 14 }}>メモはまだありません。</p>}
+          <ul className="memo-list">
+            {memos.map((m) => (
+              <li key={m.id} className={m.resolved ? "resolved" : ""}>
+                <input
+                  type="checkbox"
+                  title={m.resolved ? "未解決に戻す" : "解決済みにする"}
+                  checked={!!m.resolved}
+                  onChange={() => patch(m.id, { resolved: !m.resolved })}
+                />
+                <input
+                  className="memo-text"
+                  value={m.text}
+                  onChange={(e) => patch(m.id, { text: e.target.value })}
+                />
+                <button
+                  className="link-button danger"
+                  onClick={() => setMemos(memos.filter((x) => x.id !== m.id))}
+                >
+                  削除
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <input
+            autoFocus
+            style={{ flex: 1, fontSize: 14, padding: 6 }}
+            placeholder="新しいメモ"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+            }}
+          />
+          <button onClick={add} disabled={!text.trim()}>
+            追加
+          </button>
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+          <button className="primary" onClick={onClose}>
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // 練習セッションのダイアログ。成功・失敗を数えて、完了で練習の通過率にする
 function PracticeDialog({ item, onCancel, onSubmit }) {
   const [success, setSuccess] = useState(0);
@@ -489,6 +569,8 @@ function ProjectView({ project, onBack }) {
   const [editingId, setEditingId] = useState(null);
   // 練習ダイアログを開いている項目ID
   const [practiceId, setPracticeId] = useState(null);
+  // メモダイアログを開いている項目ID
+  const [memoId, setMemoId] = useState(null);
   const editingRecord = records.find((r) => r.id === editingId) || null;
 
   const updateItem = (id, patch) =>
@@ -819,6 +901,8 @@ function ProjectView({ project, onBack }) {
     const practiceInvalid = it.practice !== "" && parseRate(it.practice) === null;
     const s = stats[it.id];
     const real = rateOf(it, "real");
+    const unresolved = unresolvedMemos(it);
+    const memoTitle = unresolved.length ? unresolved.map((m) => `・${m.text}`).join("\n") : undefined;
     return (
       <div key={it.id} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
         {editMode ? (
@@ -826,6 +910,8 @@ function ProjectView({ project, onBack }) {
             <input
               id={`name-${it.id}`}
               style={{ flex: 1 }}
+              className={unresolved.length ? "has-memo" : ""}
+              title={memoTitle}
               placeholder="項目名"
               value={it.name}
               onChange={(e) => updateItem(it.id, { name: e.target.value })}
@@ -842,7 +928,11 @@ function ProjectView({ project, onBack }) {
           </>
         ) : (
           <>
-            <div className="view-cell" style={{ flex: 1 }}>
+            <div
+              className={`view-cell${unresolved.length ? " has-memo" : ""}`}
+              style={{ flex: 1 }}
+              title={memoTitle}
+            >
               {it.name || <span className="empty">（名前なし）</span>}
             </div>
             <div
@@ -889,6 +979,13 @@ function ProjectView({ project, onBack }) {
         >
           練習
         </button>
+        <button
+          className={`memo-button${unresolved.length ? " has-memo" : ""}`}
+          style={{ width: MEMO_BUTTON_WIDTH }}
+          onClick={() => setMemoId(it.id)}
+        >
+          メモ{memosOf(it).length > 0 && <span className="memo-count">{unresolved.length}/{memosOf(it).length}</span>}
+        </button>
         {menu}
       </div>
     );
@@ -932,6 +1029,7 @@ function ProjectView({ project, onBack }) {
               <span style={{ width: RATE_INPUT_WIDTH }}>練習 (%)</span>
               <span style={{ width: REAL_CELL_WIDTH, paddingLeft: 4 }}>本番（通過/プレイ）</span>
               <span style={{ width: PRACTICE_BUTTON_WIDTH }} />
+              <span style={{ width: MEMO_BUTTON_WIDTH }} />
               <span style={{ width: 32 }} />
             </div>
 
@@ -1239,6 +1337,13 @@ function ProjectView({ project, onBack }) {
           stageKey={recordTarget === "all" ? null : recordTarget}
           onCancel={() => setRecordTarget(null)}
           onSubmit={submitRecord}
+        />
+      )}
+      {memoId && itemById[memoId] && (
+        <MemoDialog
+          item={itemById[memoId]}
+          onChange={(memos) => updateItem(memoId, { memos })}
+          onClose={() => setMemoId(null)}
         />
       )}
       {practiceId && itemById[practiceId] && (
@@ -1603,6 +1708,63 @@ function GlobalStyles() {
           padding: 2px 4px;
           font-size: 13px;
           text-align: right;
+        }
+        .has-memo {
+          color: #e06c75;
+        }
+        input.has-memo {
+          border-color: #6b2f35;
+        }
+        .memo-button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          padding: 4px 0;
+          font-size: 13px;
+          flex-shrink: 0;
+        }
+        .memo-button.has-memo {
+          border-color: #6b2f35;
+        }
+        .memo-count {
+          font-size: 11px;
+          font-variant-numeric: tabular-nums;
+        }
+        .memo-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+        }
+        .memo-list li {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 4px 0;
+        }
+        .memo-list li::before {
+          content: "•";
+          color: #666;
+        }
+        .memo-list input[type="checkbox"] {
+          width: 16px;
+          height: 16px;
+          accent-color: #9ece6a;
+        }
+        .memo-text {
+          flex: 1;
+          font-size: 14px;
+          padding: 4px 6px;
+          background: transparent;
+          border-color: transparent;
+        }
+        .memo-text:hover,
+        .memo-text:focus {
+          border-color: #3a3a3a;
+        }
+        .memo-list li.resolved .memo-text {
+          color: #666;
+          text-decoration: line-through;
         }
         .practice-big {
           display: flex;
