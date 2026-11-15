@@ -62,6 +62,14 @@ function shuffle(arr) {
   return a;
 }
 
+// 1日の区切り (5時で日付が変わる)。ローカル時刻の YYYY-MM-DD
+const DAY_START_HOUR = 5;
+const dayKey = (date = new Date()) => {
+  const d = new Date(date.getTime() - DAY_START_HOUR * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const newProject = (name, records = {}, picked = null) => ({
   id: genId(),
   name,
@@ -72,11 +80,18 @@ const newProject = (name, records = {}, picked = null) => ({
 export default function LolPick() {
   // projects: [{ id, name, records, picked }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
+  // daily: { "2026-11-16": { w: 2, l: 1 }, ... } (日ごとの合計)
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, text, resolved }] } (プロジェクト共通)
   const [memos, setMemos] = useState({});
   const [loaded, setLoaded] = useState(false);
+  // 5時をまたいだら本日の表示を切り替える
+  const [today, setToday] = useState(dayKey);
+  useEffect(() => {
+    const timer = setInterval(() => setToday(dayKey()), 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let list = [];
@@ -123,8 +138,6 @@ export default function LolPick() {
           : p
       )
     );
-  const setRecords = (fn) =>
-    updateProject((p) => ({ records: fn(p.records || {}) }));
   const setPicked = (picked) => updateProject({ picked });
 
   const addProject = () => {
@@ -149,13 +162,23 @@ export default function LolPick() {
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
   const addRecord = (role, name, field, diff) =>
-    setRecords((r) => {
+    updateProject((p) => {
+      const r = p.records || {};
       const cur = r[key(role, name)] || { w: 0, l: 0 };
+      const next = Math.max(0, cur[field] + diff);
+      if (next === cur[field]) return {};
+      const day = dayKey();
+      const daily = p.daily || {};
+      const d = daily[day] || { w: 0, l: 0 };
       return {
-        ...r,
-        [key(role, name)]: { ...cur, [field]: Math.max(0, cur[field] + diff) },
+        records: { ...r, [key(role, name)]: { ...cur, [field]: next } },
+        daily: {
+          ...daily,
+          [day]: { ...d, [field]: Math.max(0, d[field] + next - cur[field]) },
+        },
       };
     });
+  const todayRecord = project?.daily?.[today] || { w: 0, l: 0 };
   const getMemos = (role, name) => memos[key(role, name)] || [];
   const changeMemos = (role, name, next) =>
     setMemos((m) => ({ ...m, [key(role, name)]: next }));
@@ -180,7 +203,7 @@ export default function LolPick() {
 
   const resetRecords = () => {
     if (confirm(`「${project.name}」の勝敗記録をリセットしますか？`))
-      setRecords(() => ({}));
+      updateProject({ records: {}, daily: {} });
   };
 
   if (!project) return null;
@@ -215,9 +238,24 @@ export default function LolPick() {
         <button onClick={deleteProject}>削除</button>
       </div>
 
-      <div className="card" style={{ fontSize: 18, marginBottom: 16 }}>
-        <span className="label">合計</span>
-        <WinLoss record={sumRecords(Object.keys(POOL))} />
+      <div
+        className="card"
+        style={{
+          fontSize: 18,
+          marginBottom: 16,
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "4px 24px",
+        }}
+      >
+        <span>
+          <span className="label">本日</span>
+          <WinLoss record={todayRecord} />
+        </span>
+        <span>
+          <span className="label">合計</span>
+          <WinLoss record={sumRecords(Object.keys(POOL))} />
+        </span>
       </div>
 
       <button
