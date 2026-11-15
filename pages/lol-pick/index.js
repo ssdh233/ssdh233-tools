@@ -16,10 +16,10 @@ const POOL = {
     "Twisted Fate",
   ],
   jg: [
-    "Lee Sin",
+    "Naafiri",
+    "Pantheon",
     "Jarvan IV",
     "Qiyana",
-    "Pantheon",
     "Wukong",
   ],
 };
