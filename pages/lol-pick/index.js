@@ -442,14 +442,17 @@ function MemoDialog({ name, memos, onChange, onClose }) {
 
 function Counter({ label, kind, value, onAdd }) {
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
-      <button className="counter-minus" onClick={() => onAdd(-1)}>
-        -
-      </button>
-      <button className={`counter-plus ${kind}`} onClick={() => onAdd(1)}>
-        {label} {value}
-      </button>
-    </span>
+    <button
+      className={`counter-plus ${kind}`}
+      title="クリックで +1 / 右クリックで -1"
+      onClick={() => onAdd(1)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onAdd(-1);
+      }}
+    >
+      {label} {value}
+    </button>
   );
 }
 
@@ -571,11 +574,6 @@ function GlobalStyles() {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-      }
-      .counter-minus {
-        width: 28px;
-        height: 32px;
-        padding: 0;
       }
       .counter-plus {
         min-width: 48px;
