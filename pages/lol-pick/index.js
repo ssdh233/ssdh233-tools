@@ -18,6 +18,7 @@ const POOL = {
     "Annie",
     "Sylas",
     "Aurora",
+    "Twisted Fate",
   ],
   jg: [
     "Lee Sin",
@@ -35,6 +36,7 @@ const ICON_ID = {
   "Jarvan IV": "JarvanIV",
   LeBlanc: "Leblanc",
   Wukong: "MonkeyKing",
+  "Twisted Fate": "TwistedFate",
 };
 const championId = (name) => ICON_ID[name] || name;
 const iconUrl = (name) =>
