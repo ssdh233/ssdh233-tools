@@ -46,7 +46,7 @@ const opggUrl = (role, name) =>
     OPGG_POSITION[role]
   }`;
 
-const PICK_COUNT = { mid: 5, jg: 3 };
+const PICK_COUNT = { mid: 3, jg: 2 };
 const ROLE_LABEL = { mid: "MID", jg: "JUNGLE" };
 const STORAGE_KEY = "lol-pick";
 
