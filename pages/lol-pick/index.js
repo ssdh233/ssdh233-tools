@@ -179,6 +179,10 @@ export default function LolPick() {
       };
     });
   const todayRecord = project?.daily?.[today] || { w: 0, l: 0 };
+  const games = (role, name) => {
+    const { w, l } = getRecord(role, name);
+    return w + l;
+  };
   const getMemos = (role, name) => memos[key(role, name)] || [];
   const changeMemos = (role, name, next) =>
     setMemos((m) => ({ ...m, [key(role, name)]: next }));
@@ -300,17 +304,19 @@ export default function LolPick() {
               <WinLoss record={sumRecords([role])} />
             </span>
           </h3>
-          {POOL[role].map((name) => (
-            <Row
-              key={name}
-              role={role}
-              name={name}
-              record={getRecord(role, name)}
-              onAdd={(field, d) => addRecord(role, name, field, d)}
-              memos={getMemos(role, name)}
-              onMemosChange={(next) => changeMemos(role, name, next)}
-            />
-          ))}
+          {[...POOL[role]]
+            .sort((a, b) => games(role, b) - games(role, a))
+            .map((name) => (
+              <Row
+                key={name}
+                role={role}
+                name={name}
+                record={getRecord(role, name)}
+                onAdd={(field, d) => addRecord(role, name, field, d)}
+                memos={getMemos(role, name)}
+                onMemosChange={(next) => changeMemos(role, name, next)}
+              />
+            ))}
         </section>
       ))}
 
