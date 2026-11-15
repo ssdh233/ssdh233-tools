@@ -190,8 +190,9 @@ export default function LolPick() {
   if (!project) return null;
 
   return (
-    <div style={{ maxWidth: 480, margin: "0 auto", padding: 16 }}>
-      <h2>LoL ランダムピック</h2>
+    <main style={{ maxWidth: 520, margin: "auto", padding: "16px 16px 32px" }}>
+      <GlobalStyles />
+      <h1 style={{ fontSize: 24, margin: "16px 0 24px" }}>LoL ランダムピック</h1>
 
       <div
         style={{
@@ -199,13 +200,13 @@ export default function LolPick() {
           flexWrap: "wrap",
           alignItems: "center",
           gap: 6,
-          marginBottom: 12,
+          marginBottom: 16,
         }}
       >
         <select
+          className="project-select"
           value={currentId}
           onChange={(e) => setCurrentId(e.target.value)}
-          style={{ fontSize: 16, height: 32, flex: "1 1 160px", minWidth: 0 }}
         >
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
@@ -213,29 +214,28 @@ export default function LolPick() {
             </option>
           ))}
         </select>
-        <button onClick={addProject} style={{ height: 32 }}>
-          新規
-        </button>
-        <button onClick={renameProject} style={{ height: 32 }}>
-          名前変更
-        </button>
-        <button onClick={deleteProject} style={{ height: 32 }}>
-          削除
-        </button>
+        <button onClick={addProject}>新規</button>
+        <button onClick={renameProject}>名前変更</button>
+        <button onClick={deleteProject}>削除</button>
       </div>
 
-      <div style={{ fontSize: 18, marginBottom: 12 }}>
-        合計: <WinLoss record={sumRecords(Object.keys(POOL))} />
+      <div className="card" style={{ fontSize: 18, marginBottom: 16 }}>
+        <span className="label">合計</span>
+        <WinLoss record={sumRecords(Object.keys(POOL))} />
       </div>
 
-      <button onClick={pick} style={{ fontSize: 20, padding: "8px 24px" }}>
+      <button
+        className="primary"
+        onClick={pick}
+        style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
+      >
         ランダム選出 (MID {PICK_COUNT.mid} / JG {PICK_COUNT.jg})
       </button>
 
       {picked &&
         Object.keys(PICK_COUNT).map((role) => (
-          <div key={role} style={{ marginTop: 16 }}>
-            <h3 style={{ marginBottom: 4 }}>{ROLE_LABEL[role]}</h3>
+          <section key={role} style={{ marginTop: 20 }}>
+            <h2 className="section-title">{ROLE_LABEL[role]}</h2>
             {picked[role]
               .filter((name) => POOL[role].includes(name))
               .sort((a, b) => games(role, a) - games(role, b))
@@ -251,18 +251,21 @@ export default function LolPick() {
                   big
                 />
               ))}
-          </div>
+          </section>
         ))}
 
-      <hr style={{ margin: "24px 0" }} />
-
-      <h3>チャンピオン一覧</h3>
+      <h2 style={{ fontSize: 18, margin: "40px 0 8px" }}>チャンピオン一覧</h2>
       {Object.keys(POOL).map((role) => (
-        <div key={role} style={{ marginBottom: 16 }}>
-          <h4 style={{ marginBottom: 4 }}>
-            {ROLE_LABEL[role]} ({POOL[role].length}) —{" "}
-            <WinLoss record={sumRecords([role])} />
-          </h4>
+        <section key={role} style={{ marginBottom: 20 }}>
+          <h3 className="section-title">
+            <span>
+              {ROLE_LABEL[role]}{" "}
+              <span className="label">({POOL[role].length})</span>
+            </span>
+            <span style={{ fontSize: 13, fontWeight: "normal" }}>
+              <WinLoss record={sumRecords([role])} />
+            </span>
+          </h3>
           {POOL[role].map((name) => (
             <Row
               key={name}
@@ -274,21 +277,22 @@ export default function LolPick() {
               onMemosChange={(next) => changeMemos(role, name, next)}
             />
           ))}
-        </div>
+        </section>
       ))}
 
-      <button onClick={resetRecords}>勝敗記録リセット</button>
-    </div>
+      <button className="link-button danger" onClick={resetRecords}>
+        勝敗記録リセット
+      </button>
+    </main>
   );
 }
 
 function WinLoss({ record: { w, l } }) {
   const n = w + l;
   return (
-    <span>
-      <b style={{ color: "#2185d0" }}>{w}勝</b>{" "}
-      <b style={{ color: "#db2828" }}>{l}敗</b>
-      <span style={{ color: "gray", marginLeft: 6, fontWeight: "normal" }}>
+    <span className="winloss">
+      <b className="win">{w}勝</b> <b className="loss">{l}敗</b>
+      <span className="label" style={{ marginLeft: 6 }}>
         {n ? `勝率 ${Math.round((w / n) * 100)}%` : "-"}
       </span>
     </span>
@@ -300,16 +304,7 @@ function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
   const size = big ? 48 : 32;
   const unresolved = memos.filter((m) => !m.resolved);
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "4px 0",
-        fontSize: big ? 18 : 14,
-        borderBottom: "1px solid #eee",
-      }}
-    >
+    <div className="champ-row" style={{ fontSize: big ? 18 : 15 }}>
       <a
         href={opggUrl(role, name)}
         target="_blank"
@@ -322,40 +317,37 @@ function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
           alt={name}
           width={size}
           height={size}
-          style={{ borderRadius: 4 }}
+          style={{ borderRadius: 6 }}
         />
       </a>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <div>{name}</div>
+        <div className="champ-name">{name}</div>
         <div style={{ fontSize: 12 }}>
           <WinLoss record={record} />
         </div>
       </span>
       <Counter
         label="勝"
-        color="#2185d0"
+        kind="win"
         value={record.w}
         onAdd={(d) => onAdd("w", d)}
       />
       <Counter
         label="負"
-        color="#db2828"
+        kind="loss"
         value={record.l}
         onAdd={(d) => onAdd("l", d)}
       />
       <button
+        className={`memo-button${unresolved.length ? " has-memo" : ""}`}
         onClick={() => setOpen(true)}
-        style={{
-          height: 32,
-          padding: "0 6px",
-          fontSize: 12,
-          whiteSpace: "nowrap",
-          borderColor: unresolved.length ? "#db2828" : undefined,
-          color: unresolved.length ? "#db2828" : undefined,
-        }}
       >
         メモ
-        {memos.length > 0 && ` ${unresolved.length}/${memos.length}`}
+        {memos.length > 0 && (
+          <span className="memo-count">
+            {unresolved.length}/{memos.length}
+          </span>
+        )}
       </button>
       {open && (
         <MemoDialog
@@ -383,116 +375,307 @@ function MemoDialog({ name, memos, onChange, onClose }) {
 
   return (
     <div
+      className="overlay"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 100,
-        background: "rgba(0,0,0,0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-      }}
     >
-      <div
-        style={{
-          background: "white",
-          borderRadius: 8,
-          padding: 16,
-          width: "100%",
-          maxWidth: 440,
-          maxHeight: "80vh",
-          display: "flex",
-          flexDirection: "column",
-          fontSize: 14,
-        }}
-      >
-        <h3 style={{ margin: "0 0 8px" }}>メモ（{name}）</h3>
+      <div className="dialog">
+        <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>
+          メモ<span style={{ color: "#7aa2f7" }}>（{name}）</span>
+        </h2>
+        <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
+          チェックを入れると解決済みになります。
+        </p>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {memos.length === 0 && (
-            <p style={{ color: "gray", margin: "4px 0" }}>
-              メモはまだありません。
-            </p>
+            <p style={{ color: "#666", fontSize: 14 }}>メモはまだありません。</p>
           )}
-          <ul style={{ margin: 0, paddingLeft: 16 }}>
+          <ul className="memo-list">
             {memos.map((m) => (
-              <li key={m.id} style={{ padding: "2px 0" }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    title={m.resolved ? "未解決に戻す" : "解決済みにする"}
-                    checked={!!m.resolved}
-                    onChange={() => patch(m.id, { resolved: !m.resolved })}
-                  />
-                  <input
-                    value={m.text}
-                    onChange={(e) => patch(m.id, { text: e.target.value })}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      fontSize: 14,
-                      padding: "2px 4px",
-                      border: "1px solid transparent",
-                      background: "transparent",
-                      color: m.resolved ? "gray" : undefined,
-                      textDecoration: m.resolved ? "line-through" : undefined,
-                    }}
-                  />
-                  <button
-                    onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
-                    style={{ fontSize: 12 }}
-                  >
-                    削除
-                  </button>
-                </span>
+              <li key={m.id} className={m.resolved ? "resolved" : ""}>
+                <input
+                  type="checkbox"
+                  title={m.resolved ? "未解決に戻す" : "解決済みにする"}
+                  checked={!!m.resolved}
+                  onChange={() => patch(m.id, { resolved: !m.resolved })}
+                />
+                <input
+                  className="memo-text"
+                  value={m.text}
+                  onChange={(e) => patch(m.id, { text: e.target.value })}
+                />
+                <button
+                  className="link-button danger"
+                  onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
+                >
+                  削除
+                </button>
               </li>
             ))}
           </ul>
         </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
           <input
             autoFocus
+            style={{ flex: 1, fontSize: 14, padding: 6 }}
             placeholder="新しいメモ"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
             }}
-            style={{ flex: 1, minWidth: 0, fontSize: 14, padding: 4 }}
           />
           <button onClick={add} disabled={!text.trim()}>
             追加
           </button>
         </div>
-        <div style={{ textAlign: "right", marginTop: 12 }}>
-          <button onClick={onClose}>閉じる</button>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}
+        >
+          <button className="primary" onClick={onClose}>
+            閉じる
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-function Counter({ label, color, value, onAdd }) {
+function Counter({ label, kind, value, onAdd }) {
   return (
     <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
-      <button onClick={() => onAdd(-1)} style={{ width: 28, height: 32 }}>
+      <button className="counter-minus" onClick={() => onAdd(-1)}>
         -
       </button>
-      <button
-        onClick={() => onAdd(1)}
-        style={{
-          minWidth: 44,
-          height: 32,
-          color: "white",
-          background: color,
-          border: "none",
-          borderRadius: 4,
-          fontWeight: "bold",
-        }}
-      >
+      <button className={`counter-plus ${kind}`} onClick={() => onAdd(1)}>
         {label} {value}
       </button>
     </span>
+  );
+}
+
+// STG練習ツールと同じダークテーマ
+function GlobalStyles() {
+  return (
+    <style jsx global>{`
+      html,
+      body {
+        margin: 0;
+        background: #121212;
+        color: #e6e6e6;
+        color-scheme: dark;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      a {
+        color: #7aa2f7;
+      }
+      input,
+      select {
+        background: #1e1e1e;
+        color: #e6e6e6;
+        border: 1px solid #3a3a3a;
+        border-radius: 6px;
+        padding: 8px;
+        font-size: 16px;
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      input:focus,
+      select:focus {
+        outline: none;
+        border-color: #7aa2f7;
+      }
+      .project-select {
+        flex: 1 1 160px;
+        padding: 6px 8px;
+        cursor: pointer;
+      }
+      button {
+        background: #2a2a2a;
+        color: #e6e6e6;
+        border: 1px solid #3a3a3a;
+        border-radius: 6px;
+        padding: 8px 12px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #333;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button.primary {
+        background: #3d59a1;
+        border-color: #4a6bc0;
+        color: #fff;
+      }
+      button.primary:hover:not(:disabled) {
+        background: #4a6bc0;
+      }
+      .link-button {
+        background: transparent;
+        border: none;
+        padding: 0 4px;
+        color: #999;
+        font-size: 12px;
+      }
+      .link-button:hover {
+        background: transparent;
+        color: #e6e6e6;
+      }
+      .link-button.danger {
+        color: #e06c75;
+      }
+      .label {
+        color: #999;
+        font-size: 13px;
+        font-weight: normal;
+        margin-right: 8px;
+      }
+      .card {
+        background: #1a1a1a;
+        border: 1px solid #2c2c2c;
+        border-radius: 8px;
+        padding: 10px 14px;
+      }
+      .section-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0 0 4px;
+        padding: 8px 0 6px;
+        font-size: 17px;
+        font-weight: bold;
+        color: #7aa2f7;
+        border-bottom: 1px solid #3a3a3a;
+      }
+      .winloss {
+        font-variant-numeric: tabular-nums;
+      }
+      .win {
+        color: #7aa2f7;
+      }
+      .loss {
+        color: #e06c75;
+      }
+      .champ-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid #242424;
+      }
+      .champ-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .counter-minus {
+        width: 28px;
+        height: 32px;
+        padding: 0;
+      }
+      .counter-plus {
+        min-width: 48px;
+        height: 32px;
+        padding: 0 8px;
+        font-weight: bold;
+        font-variant-numeric: tabular-nums;
+      }
+      .counter-plus.win {
+        background: #3d59a1;
+        border-color: #4a6bc0;
+        color: #fff;
+      }
+      .counter-plus.win:hover {
+        background: #4a6bc0;
+      }
+      .counter-plus.loss {
+        background: #7a3a40;
+        border-color: #a04a52;
+        color: #fff;
+      }
+      .counter-plus.loss:hover {
+        background: #a04a52;
+      }
+      .memo-button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 32px;
+        padding: 0 8px;
+        font-size: 13px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .memo-button.has-memo {
+        color: #e06c75;
+        border-color: #6b2f35;
+      }
+      .memo-count {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      .dialog {
+        width: 100%;
+        max-width: 480px;
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        background: #1a1a1a;
+        border: 1px solid #3a3a3a;
+        border-radius: 12px;
+        padding: 20px 24px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+      }
+      .memo-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .memo-list li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+      }
+      .memo-list li::before {
+        content: "•";
+        color: #666;
+      }
+      .memo-list input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        accent-color: #9ece6a;
+      }
+      .memo-text {
+        flex: 1;
+        font-size: 14px;
+        padding: 4px 6px;
+        background: transparent;
+        border-color: transparent;
+      }
+      .memo-text:hover,
+      .memo-text:focus {
+        border-color: #3a3a3a;
+      }
+      .memo-list li.resolved .memo-text {
+        color: #666;
+        text-decoration: line-through;
+      }
+    `}</style>
   );
 }
