@@ -343,11 +343,6 @@ function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
         onClick={() => setOpen(true)}
       >
         メモ
-        {memos.length > 0 && (
-          <span className="memo-count">
-            {unresolved.length}/{memos.length}
-          </span>
-        )}
       </button>
       {open && (
         <MemoDialog
@@ -638,10 +633,6 @@ function GlobalStyles() {
       .memo-button.has-memo {
         color: #e06c75;
         border-color: #6b2f35;
-      }
-      .memo-count {
-        font-size: 11px;
-        font-variant-numeric: tabular-nums;
       }
       .overlay {
         position: fixed;
