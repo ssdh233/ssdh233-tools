@@ -51,6 +51,7 @@ const ROLE_LABEL = { mid: "MID", jg: "JUNGLE" };
 const STORAGE_KEY = "lol-pick";
 
 const key = (role, name) => `${role}:${name}`;
+const genId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 function shuffle(arr) {
   const a = [...arr];
@@ -62,7 +63,7 @@ function shuffle(arr) {
 }
 
 const newProject = (name, records = {}, picked = null) => ({
-  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  id: genId(),
   name,
   records,
   picked,
@@ -73,13 +74,17 @@ export default function LolPick() {
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
+  // memos: { "mid:Orianna": [{ id, text, resolved }] } (プロジェクト共通)
+  const [memos, setMemos] = useState({});
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let list = [];
     let id = null;
+    let savedMemos = {};
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (saved.memos && typeof saved.memos === "object") savedMemos = saved.memos;
       if (Array.isArray(saved.projects)) {
         list = saved.projects;
         id = saved.currentId;
@@ -88,6 +93,7 @@ export default function LolPick() {
         list = [newProject("プロジェクト1", saved.records, saved.picked)];
       }
     } catch (e) {}
+    setMemos(savedMemos);
     if (!list.length) list = [newProject("プロジェクト1")];
     if (!list.some((p) => p.id === id)) id = list[0].id;
     setProjects(list);
@@ -100,10 +106,10 @@ export default function LolPick() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ projects, currentId })
+        JSON.stringify({ projects, currentId, memos })
       );
     } catch (e) {}
-  }, [projects, currentId, loaded]);
+  }, [projects, currentId, memos, loaded]);
 
   const project = projects.find((p) => p.id === currentId);
   const records = project?.records || {};
@@ -150,6 +156,9 @@ export default function LolPick() {
         [key(role, name)]: { ...cur, [field]: Math.max(0, cur[field] + diff) },
       };
     });
+  const getMemos = (role, name) => memos[key(role, name)] || [];
+  const changeMemos = (role, name, next) =>
+    setMemos((m) => ({ ...m, [key(role, name)]: next }));
   const games = (role, name) => {
     const { w, l } = getRecord(role, name);
     return w + l;
@@ -237,6 +246,8 @@ export default function LolPick() {
                   name={name}
                   record={getRecord(role, name)}
                   onAdd={(field, d) => addRecord(role, name, field, d)}
+                  memos={getMemos(role, name)}
+                  onMemosChange={(next) => changeMemos(role, name, next)}
                   big
                 />
               ))}
@@ -259,6 +270,8 @@ export default function LolPick() {
               name={name}
               record={getRecord(role, name)}
               onAdd={(field, d) => addRecord(role, name, field, d)}
+              memos={getMemos(role, name)}
+              onMemosChange={(next) => changeMemos(role, name, next)}
             />
           ))}
         </div>
@@ -282,52 +295,147 @@ function WinLoss({ record: { w, l } }) {
   );
 }
 
-function Row({ role, name, record, onAdd, big }) {
+function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
+  const [open, setOpen] = useState(false);
   const size = big ? 48 : 32;
+  const unresolved = memos.filter((m) => !m.resolved);
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "4px 0",
-        fontSize: big ? 18 : 14,
-        borderBottom: "1px solid #eee",
-      }}
-    >
-      <a
-        href={opggUrl(role, name)}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={`${name} (OP.GG)`}
-        style={{ display: "flex" }}
+    <div style={{ borderBottom: "1px solid #eee" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "4px 0",
+          fontSize: big ? 18 : 14,
+        }}
       >
-        <img
-          src={iconUrl(name)}
-          alt={name}
-          width={size}
-          height={size}
-          style={{ borderRadius: 4 }}
+        <a
+          href={opggUrl(role, name)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${name} (OP.GG)`}
+          style={{ display: "flex" }}
+        >
+          <img
+            src={iconUrl(name)}
+            alt={name}
+            width={size}
+            height={size}
+            style={{ borderRadius: 4 }}
+          />
+        </a>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={unresolved.length ? { color: "#db2828" } : undefined}
+            title={
+              unresolved.length
+                ? unresolved.map((m) => `・${m.text}`).join("\n")
+                : undefined
+            }
+          >
+            {name}
+          </div>
+          <div style={{ fontSize: 12 }}>
+            <WinLoss record={record} />
+          </div>
+        </span>
+        <button
+          onClick={() => setOpen((o) => !o)}
+          style={{
+            height: 32,
+            padding: "0 6px",
+            fontSize: 12,
+            whiteSpace: "nowrap",
+            background: open ? "#e8e8e8" : undefined,
+            borderColor: unresolved.length ? "#db2828" : undefined,
+            color: unresolved.length ? "#db2828" : undefined,
+          }}
+        >
+          メモ
+          {memos.length > 0 && ` ${unresolved.length}/${memos.length}`}
+        </button>
+        <Counter
+          label="勝"
+          color="#2185d0"
+          value={record.w}
+          onAdd={(d) => onAdd("w", d)}
         />
-      </a>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <div>{name}</div>
-        <div style={{ fontSize: 12 }}>
-          <WinLoss record={record} />
-        </div>
-      </span>
-      <Counter
-        label="勝"
-        color="#2185d0"
-        value={record.w}
-        onAdd={(d) => onAdd("w", d)}
-      />
-      <Counter
-        label="負"
-        color="#db2828"
-        value={record.l}
-        onAdd={(d) => onAdd("l", d)}
-      />
+        <Counter
+          label="負"
+          color="#db2828"
+          value={record.l}
+          onAdd={(d) => onAdd("l", d)}
+        />
+      </div>
+      {open && <MemoList memos={memos} onChange={onMemosChange} />}
+    </div>
+  );
+}
+
+// 箇条書きのメモ。チェックで解決済み / 未解決を切り替える
+function MemoList({ memos, onChange }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    onChange([...memos, { id: genId(), text: t, resolved: false }]);
+    setText("");
+  };
+  const patch = (id, p) =>
+    onChange(memos.map((m) => (m.id === id ? { ...m, ...p } : m)));
+
+  return (
+    <div style={{ padding: "4px 0 8px 12px", fontSize: 14 }}>
+      <ul style={{ margin: 0, paddingLeft: 16 }}>
+        {memos.map((m) => (
+          <li key={m.id} style={{ padding: "2px 0" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input
+                type="checkbox"
+                title={m.resolved ? "未解決に戻す" : "解決済みにする"}
+                checked={!!m.resolved}
+                onChange={() => patch(m.id, { resolved: !m.resolved })}
+              />
+              <input
+                value={m.text}
+                onChange={(e) => patch(m.id, { text: e.target.value })}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 14,
+                  padding: "2px 4px",
+                  border: "1px solid transparent",
+                  background: "transparent",
+                  color: m.resolved ? "gray" : undefined,
+                  textDecoration: m.resolved ? "line-through" : undefined,
+                }}
+              />
+              <button
+                onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
+                style={{ fontSize: 12 }}
+              >
+                削除
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+        <input
+          autoFocus
+          placeholder="新しいメモ"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+          }}
+          style={{ flex: 1, minWidth: 0, fontSize: 14, padding: 4 }}
+        />
+        <button onClick={add} disabled={!text.trim()}>
+          追加
+        </button>
+      </div>
     </div>
   );
 }
