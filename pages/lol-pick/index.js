@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // Worlds 2026 Main Event のピック数順 (gol.gg, 2026-11-09 時点)
 // mid: 3回以上, jungle: 11回以上
@@ -398,7 +398,7 @@ function MemoDialog({ name, memos, onChange, onClose }) {
                   checked={!!m.resolved}
                   onChange={() => patch(m.id, { resolved: !m.resolved })}
                 />
-                <input
+                <AutoTextarea
                   className="memo-text"
                   value={m.text}
                   onChange={(e) => patch(m.id, { text: e.target.value })}
@@ -414,14 +414,21 @@ function MemoDialog({ name, memos, onChange, onClose }) {
           </ul>
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <input
+          <AutoTextarea
             autoFocus
             style={{ flex: 1, fontSize: 14, padding: 6 }}
-            placeholder="新しいメモ"
+            placeholder="新しいメモ (Shift+Enter で改行)"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                add();
+              }
             }}
           />
           <button onClick={add} disabled={!text.trim()}>
@@ -438,6 +445,18 @@ function MemoDialog({ name, memos, onChange, onClose }) {
       </div>
     </div>
   );
+}
+
+// 内容に合わせて高さが伸びる textarea
+function AutoTextarea(props) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [props.value]);
+  return <textarea ref={ref} rows={1} {...props} />;
 }
 
 function Counter({ label, kind, value, onAdd }) {
@@ -472,6 +491,7 @@ function GlobalStyles() {
         color: #7aa2f7;
       }
       input,
+      textarea,
       select {
         background: #1e1e1e;
         color: #e6e6e6;
@@ -482,7 +502,14 @@ function GlobalStyles() {
         box-sizing: border-box;
         min-width: 0;
       }
+      textarea {
+        font-family: inherit;
+        line-height: 1.4;
+        resize: none;
+        overflow: hidden;
+      }
       input:focus,
+      textarea:focus,
       select:focus {
         outline: none;
         border-color: #7aa2f7;
@@ -646,18 +673,23 @@ function GlobalStyles() {
       }
       .memo-list li {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
         padding: 4px 0;
       }
       .memo-list li::before {
         content: "•";
         color: #666;
+        line-height: 29px;
       }
       .memo-list input[type="checkbox"] {
         width: 16px;
         height: 16px;
+        margin: 6px 0 0;
         accent-color: #9ece6a;
+      }
+      .memo-list .link-button {
+        line-height: 29px;
       }
       .memo-text {
         flex: 1;
