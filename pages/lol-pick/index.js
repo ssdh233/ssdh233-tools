@@ -300,81 +300,77 @@ function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
   const size = big ? 48 : 32;
   const unresolved = memos.filter((m) => !m.resolved);
   return (
-    <div style={{ borderBottom: "1px solid #eee" }}>
-      <div
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "4px 0",
+        fontSize: big ? 18 : 14,
+        borderBottom: "1px solid #eee",
+      }}
+    >
+      <a
+        href={opggUrl(role, name)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${name} (OP.GG)`}
+        style={{ display: "flex" }}
+      >
+        <img
+          src={iconUrl(name)}
+          alt={name}
+          width={size}
+          height={size}
+          style={{ borderRadius: 4 }}
+        />
+      </a>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <div>{name}</div>
+        <div style={{ fontSize: 12 }}>
+          <WinLoss record={record} />
+        </div>
+      </span>
+      <Counter
+        label="勝"
+        color="#2185d0"
+        value={record.w}
+        onAdd={(d) => onAdd("w", d)}
+      />
+      <Counter
+        label="負"
+        color="#db2828"
+        value={record.l}
+        onAdd={(d) => onAdd("l", d)}
+      />
+      <button
+        onClick={() => setOpen(true)}
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "4px 0",
-          fontSize: big ? 18 : 14,
+          height: 32,
+          padding: "0 6px",
+          fontSize: 12,
+          whiteSpace: "nowrap",
+          borderColor: unresolved.length ? "#db2828" : undefined,
+          color: unresolved.length ? "#db2828" : undefined,
         }}
       >
-        <a
-          href={opggUrl(role, name)}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`${name} (OP.GG)`}
-          style={{ display: "flex" }}
-        >
-          <img
-            src={iconUrl(name)}
-            alt={name}
-            width={size}
-            height={size}
-            style={{ borderRadius: 4 }}
-          />
-        </a>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={unresolved.length ? { color: "#db2828" } : undefined}
-            title={
-              unresolved.length
-                ? unresolved.map((m) => `・${m.text}`).join("\n")
-                : undefined
-            }
-          >
-            {name}
-          </div>
-          <div style={{ fontSize: 12 }}>
-            <WinLoss record={record} />
-          </div>
-        </span>
-        <button
-          onClick={() => setOpen((o) => !o)}
-          style={{
-            height: 32,
-            padding: "0 6px",
-            fontSize: 12,
-            whiteSpace: "nowrap",
-            background: open ? "#e8e8e8" : undefined,
-            borderColor: unresolved.length ? "#db2828" : undefined,
-            color: unresolved.length ? "#db2828" : undefined,
-          }}
-        >
-          メモ
-          {memos.length > 0 && ` ${unresolved.length}/${memos.length}`}
-        </button>
-        <Counter
-          label="勝"
-          color="#2185d0"
-          value={record.w}
-          onAdd={(d) => onAdd("w", d)}
+        メモ
+        {memos.length > 0 && ` ${unresolved.length}/${memos.length}`}
+      </button>
+      {open && (
+        <MemoDialog
+          name={name}
+          memos={memos}
+          onChange={onMemosChange}
+          onClose={() => setOpen(false)}
         />
-        <Counter
-          label="負"
-          color="#db2828"
-          value={record.l}
-          onAdd={(d) => onAdd("l", d)}
-        />
-      </div>
-      {open && <MemoList memos={memos} onChange={onMemosChange} />}
+      )}
     </div>
   );
 }
 
-// 箇条書きのメモ。チェックで解決済み / 未解決を切り替える
-function MemoList({ memos, onChange }) {
+// 箇条書きのメモのポップアップ。チェックで解決済み / 未解決を切り替える
+function MemoDialog({ name, memos, onChange, onClose }) {
   const [text, setText] = useState("");
   const add = () => {
     const t = text.trim();
@@ -386,55 +382,92 @@ function MemoList({ memos, onChange }) {
     onChange(memos.map((m) => (m.id === id ? { ...m, ...p } : m)));
 
   return (
-    <div style={{ padding: "4px 0 8px 12px", fontSize: 14 }}>
-      <ul style={{ margin: 0, paddingLeft: 16 }}>
-        {memos.map((m) => (
-          <li key={m.id} style={{ padding: "2px 0" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input
-                type="checkbox"
-                title={m.resolved ? "未解決に戻す" : "解決済みにする"}
-                checked={!!m.resolved}
-                onChange={() => patch(m.id, { resolved: !m.resolved })}
-              />
-              <input
-                value={m.text}
-                onChange={(e) => patch(m.id, { text: e.target.value })}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 14,
-                  padding: "2px 4px",
-                  border: "1px solid transparent",
-                  background: "transparent",
-                  color: m.resolved ? "gray" : undefined,
-                  textDecoration: m.resolved ? "line-through" : undefined,
-                }}
-              />
-              <button
-                onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
-                style={{ fontSize: 12 }}
-              >
-                削除
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-        <input
-          autoFocus
-          placeholder="新しいメモ"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
-          }}
-          style={{ flex: 1, minWidth: 0, fontSize: 14, padding: 4 }}
-        />
-        <button onClick={add} disabled={!text.trim()}>
-          追加
-        </button>
+    <div
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100,
+        background: "rgba(0,0,0,0.4)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 16,
+      }}
+    >
+      <div
+        style={{
+          background: "white",
+          borderRadius: 8,
+          padding: 16,
+          width: "100%",
+          maxWidth: 440,
+          maxHeight: "80vh",
+          display: "flex",
+          flexDirection: "column",
+          fontSize: 14,
+        }}
+      >
+        <h3 style={{ margin: "0 0 8px" }}>メモ（{name}）</h3>
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {memos.length === 0 && (
+            <p style={{ color: "gray", margin: "4px 0" }}>
+              メモはまだありません。
+            </p>
+          )}
+          <ul style={{ margin: 0, paddingLeft: 16 }}>
+            {memos.map((m) => (
+              <li key={m.id} style={{ padding: "2px 0" }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    title={m.resolved ? "未解決に戻す" : "解決済みにする"}
+                    checked={!!m.resolved}
+                    onChange={() => patch(m.id, { resolved: !m.resolved })}
+                  />
+                  <input
+                    value={m.text}
+                    onChange={(e) => patch(m.id, { text: e.target.value })}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 14,
+                      padding: "2px 4px",
+                      border: "1px solid transparent",
+                      background: "transparent",
+                      color: m.resolved ? "gray" : undefined,
+                      textDecoration: m.resolved ? "line-through" : undefined,
+                    }}
+                  />
+                  <button
+                    onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
+                    style={{ fontSize: 12 }}
+                  >
+                    削除
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+          <input
+            autoFocus
+            placeholder="新しいメモ"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+            }}
+            style={{ flex: 1, minWidth: 0, fontSize: 14, padding: 4 }}
+          />
+          <button onClick={add} disabled={!text.trim()}>
+            追加
+          </button>
+        </div>
+        <div style={{ textAlign: "right", marginTop: 12 }}>
+          <button onClick={onClose}>閉じる</button>
+        </div>
       </div>
     </div>
   );
