@@ -5,19 +5,14 @@ import { useEffect, useState } from "react";
 const POOL = {
   mid: [
     "Orianna",
-    "Syndra",
     "Viktor",
     "Cassiopeia",
     "Akali",
     "Locke",
     "Taliyah",
     "Galio",
-    "Anivia",
     "LeBlanc",
-    "Ryze",
-    "Annie",
-    "Sylas",
-    "Aurora",
+    "Yone",
     "Twisted Fate",
   ],
   jg: [
