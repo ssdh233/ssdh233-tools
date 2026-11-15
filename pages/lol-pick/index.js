@@ -159,10 +159,6 @@ export default function LolPick() {
   const getMemos = (role, name) => memos[key(role, name)] || [];
   const changeMemos = (role, name, next) =>
     setMemos((m) => ({ ...m, [key(role, name)]: next }));
-  const games = (role, name) => {
-    const { w, l } = getRecord(role, name);
-    return w + l;
-  };
   const sumRecords = (roles) => {
     const total = { w: 0, l: 0 };
     for (const role of roles)
@@ -238,7 +234,7 @@ export default function LolPick() {
             <h2 className="section-title">{ROLE_LABEL[role]}</h2>
             {picked[role]
               .filter((name) => POOL[role].includes(name))
-              .sort((a, b) => games(role, a) - games(role, b))
+              .sort((a, b) => getRecord(role, a).w - getRecord(role, b).w)
               .map((name) => (
                 <Row
                   key={name}
