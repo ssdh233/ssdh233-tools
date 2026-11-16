@@ -78,7 +78,7 @@ const newProject = (name, records = {}, picked = null) => ({
 });
 
 export default function LolPick() {
-  // projects: [{ id, name, records, picked }]
+  // projects: [{ id, name, records, picked, daily, selected }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
   // daily: { "2026-11-16": { w: 2, l: 1 }, ... } (日ごとの合計)
   const [projects, setProjects] = useState([]);
@@ -162,7 +162,10 @@ export default function LolPick() {
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
   // ロールごとの選択中のチャンピオン { mid: "Akali", jg: null }。勝利 +1 で解除
-  const [selected, setSelected] = useState({});
+  // プロジェクトに保存するのでリロードしても残る
+  const selected = project?.selected || {};
+  const setSelected = (fn) =>
+    updateProject((p) => ({ selected: fn(p.selected || {}) }));
   const toggleSelect = (role, name) =>
     setSelected((s) => ({ ...s, [role]: s[role] === name ? null : name }));
   const addRecord = (role, name, field, diff) => {
