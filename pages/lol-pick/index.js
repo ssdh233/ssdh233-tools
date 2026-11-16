@@ -174,6 +174,9 @@ export default function LolPick() {
     updateProject((p) => ({
       selected: { ...p.selected, [role]: fn(selectedOf(p.selected, role)) },
     }));
+  // ソート用: マーク中のものを先頭に
+  const markedFirst = (role, a, b) =>
+    isSelected(role, b) - isSelected(role, a);
   const toggleSelect = (role, name) =>
     setSelected(role, (list) =>
       list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
@@ -220,7 +223,15 @@ export default function LolPick() {
   const pick = () => {
     const result = {};
     for (const role of Object.keys(PICK_COUNT)) {
-      result[role] = shuffle(POOL[role]).slice(0, PICK_COUNT[role]);
+      // マーク中のチャンピオンは必ず含め、残りをランダムで埋める
+      const marked = selectedOf(project.selected, role).filter((n) =>
+        POOL[role].includes(n)
+      );
+      const rest = shuffle(POOL[role].filter((n) => !marked.includes(n)));
+      result[role] = [
+        ...marked,
+        ...rest.slice(0, Math.max(0, PICK_COUNT[role] - marked.length)),
+      ];
     }
     setPicked(result);
   };
@@ -296,7 +307,11 @@ export default function LolPick() {
             <h2 className="section-title">{ROLE_LABEL[role]}</h2>
             {picked[role]
               .filter((name) => POOL[role].includes(name))
-              .sort((a, b) => getRecord(role, a).w - getRecord(role, b).w)
+              .sort(
+                (a, b) =>
+                  markedFirst(role, a, b) ||
+                  getRecord(role, a).w - getRecord(role, b).w
+              )
               .map((name) => (
                 <Row
                   key={name}
@@ -329,6 +344,7 @@ export default function LolPick() {
           {[...POOL[role]]
             .sort(
               (a, b) =>
+                markedFirst(role, a, b) ||
                 games(role, b) - games(role, a) ||
                 getRecord(role, b).w - getRecord(role, a).w
             )
