@@ -161,13 +161,13 @@ export default function LolPick() {
   };
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
-  // 選択中のチャンピオン (key)。勝利 +1 で解除
-  const [selected, setSelected] = useState(null);
+  // ロールごとの選択中のチャンピオン { mid: "Akali", jg: null }。勝利 +1 で解除
+  const [selected, setSelected] = useState({});
   const toggleSelect = (role, name) =>
-    setSelected((s) => (s === key(role, name) ? null : key(role, name)));
+    setSelected((s) => ({ ...s, [role]: s[role] === name ? null : name }));
   const addRecord = (role, name, field, diff) => {
     if (field === "w" && diff > 0)
-      setSelected((s) => (s === key(role, name) ? null : s));
+      setSelected((s) => (s[role] === name ? { ...s, [role]: null } : s));
     updateProject((p) => {
       const r = p.records || {};
       const cur = r[key(role, name)] || { w: 0, l: 0 };
@@ -291,7 +291,7 @@ export default function LolPick() {
                   name={name}
                   record={getRecord(role, name)}
                   onAdd={(field, d) => addRecord(role, name, field, d)}
-                  selected={selected === key(role, name)}
+                  selected={selected[role] === name}
                   onToggleSelect={() => toggleSelect(role, name)}
                   memos={getMemos(role, name)}
                   onMemosChange={(next) => changeMemos(role, name, next)}
@@ -322,7 +322,7 @@ export default function LolPick() {
                 name={name}
                 record={getRecord(role, name)}
                 onAdd={(field, d) => addRecord(role, name, field, d)}
-                selected={selected === key(role, name)}
+                selected={selected[role] === name}
                 onToggleSelect={() => toggleSelect(role, name)}
                 memos={getMemos(role, name)}
                 onMemosChange={(next) => changeMemos(role, name, next)}
