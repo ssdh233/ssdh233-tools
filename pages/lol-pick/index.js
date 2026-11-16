@@ -161,7 +161,13 @@ export default function LolPick() {
   };
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
-  const addRecord = (role, name, field, diff) =>
+  // 選択中のチャンピオン (key)。勝利 +1 で解除
+  const [selected, setSelected] = useState(null);
+  const toggleSelect = (role, name) =>
+    setSelected((s) => (s === key(role, name) ? null : key(role, name)));
+  const addRecord = (role, name, field, diff) => {
+    if (field === "w" && diff > 0)
+      setSelected((s) => (s === key(role, name) ? null : s));
     updateProject((p) => {
       const r = p.records || {};
       const cur = r[key(role, name)] || { w: 0, l: 0 };
@@ -178,6 +184,7 @@ export default function LolPick() {
         },
       };
     });
+  };
   const todayRecord = project?.daily?.[today] || { w: 0, l: 0 };
   const games = (role, name) => {
     const { w, l } = getRecord(role, name);
@@ -284,6 +291,8 @@ export default function LolPick() {
                   name={name}
                   record={getRecord(role, name)}
                   onAdd={(field, d) => addRecord(role, name, field, d)}
+                  selected={selected === key(role, name)}
+                  onToggleSelect={() => toggleSelect(role, name)}
                   memos={getMemos(role, name)}
                   onMemosChange={(next) => changeMemos(role, name, next)}
                   big
@@ -313,6 +322,8 @@ export default function LolPick() {
                 name={name}
                 record={getRecord(role, name)}
                 onAdd={(field, d) => addRecord(role, name, field, d)}
+                selected={selected === key(role, name)}
+                onToggleSelect={() => toggleSelect(role, name)}
                 memos={getMemos(role, name)}
                 onMemosChange={(next) => changeMemos(role, name, next)}
               />
@@ -339,12 +350,30 @@ function WinLoss({ record: { w, l } }) {
   );
 }
 
-function Row({ role, name, record, onAdd, memos, onMemosChange, big }) {
+function Row({
+  role,
+  name,
+  record,
+  onAdd,
+  memos,
+  onMemosChange,
+  selected,
+  onToggleSelect,
+  big,
+}) {
   const [open, setOpen] = useState(false);
   const size = big ? 48 : 32;
   const unresolved = memos.filter((m) => !m.resolved);
   return (
-    <div className="champ-row" style={{ fontSize: big ? 18 : 15 }}>
+    <div
+      className={`champ-row${selected ? " selected" : ""}`}
+      style={{ fontSize: big ? 18 : 15 }}
+      onClick={(e) => {
+        // ボタン・リンク・メモのポップアップ内のクリックは無視
+        if (e.target.closest("button, a, input, textarea, .overlay")) return;
+        onToggleSelect();
+      }}
+    >
       <a
         href={opggUrl(role, name)}
         target="_blank"
@@ -629,8 +658,16 @@ function GlobalStyles() {
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 0;
+        padding: 6px 8px;
+        margin: 0 -8px;
         border-bottom: 1px solid #242424;
+        border-radius: 8px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .champ-row.selected {
+        background: #1a2233;
+        box-shadow: inset 0 0 0 2px #7aa2f7;
       }
       .champ-name {
         overflow: hidden;
