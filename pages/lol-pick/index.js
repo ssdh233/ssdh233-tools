@@ -314,7 +314,11 @@ export default function LolPick() {
             </span>
           </h3>
           {[...POOL[role]]
-            .sort((a, b) => games(role, b) - games(role, a))
+            .sort(
+              (a, b) =>
+                games(role, b) - games(role, a) ||
+                getRecord(role, b).w - getRecord(role, a).w
+            )
             .map((name) => (
               <Row
                 key={name}
