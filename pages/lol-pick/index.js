@@ -161,16 +161,26 @@ export default function LolPick() {
   };
 
   const getRecord = (role, name) => records[key(role, name)] || { w: 0, l: 0 };
-  // ロールごとの選択中のチャンピオン { mid: "Akali", jg: null }。勝利 +1 で解除
+  // 選択中のチャンピオン { mid: ["Akali", "Yone"], jg: [] }。複数選べる。勝利 +1 で解除
   // プロジェクトに保存するのでリロードしても残る
-  const selected = project?.selected || {};
-  const setSelected = (fn) =>
-    updateProject((p) => ({ selected: fn(p.selected || {}) }));
+  // (以前は { mid: "Akali" } の形で1体だけ保存していた)
+  const selectedOf = (sel, role) => {
+    const v = sel?.[role];
+    return Array.isArray(v) ? v : v ? [v] : [];
+  };
+  const isSelected = (role, name) =>
+    selectedOf(project?.selected, role).includes(name);
+  const setSelected = (role, fn) =>
+    updateProject((p) => ({
+      selected: { ...p.selected, [role]: fn(selectedOf(p.selected, role)) },
+    }));
   const toggleSelect = (role, name) =>
-    setSelected((s) => ({ ...s, [role]: s[role] === name ? null : name }));
+    setSelected(role, (list) =>
+      list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
+    );
   const addRecord = (role, name, field, diff) => {
     if (field === "w" && diff > 0)
-      setSelected((s) => (s[role] === name ? { ...s, [role]: null } : s));
+      setSelected(role, (list) => list.filter((n) => n !== name));
     updateProject((p) => {
       const r = p.records || {};
       const cur = r[key(role, name)] || { w: 0, l: 0 };
@@ -294,7 +304,7 @@ export default function LolPick() {
                   name={name}
                   record={getRecord(role, name)}
                   onAdd={(field, d) => addRecord(role, name, field, d)}
-                  selected={selected[role] === name}
+                  selected={isSelected(role, name)}
                   onToggleSelect={() => toggleSelect(role, name)}
                   memos={getMemos(role, name)}
                   onMemosChange={(next) => changeMemos(role, name, next)}
@@ -329,7 +339,7 @@ export default function LolPick() {
                 name={name}
                 record={getRecord(role, name)}
                 onAdd={(field, d) => addRecord(role, name, field, d)}
-                selected={selected[role] === name}
+                selected={isSelected(role, name)}
                 onToggleSelect={() => toggleSelect(role, name)}
                 memos={getMemos(role, name)}
                 onMemosChange={(next) => changeMemos(role, name, next)}
