@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-// Worlds 2026 Main Event のピック数順 (gol.gg, 2026-11-09 時点)
-// mid: 3回以上, jungle: 11回以上
+// 自分のチャンピオンプール + Worlds 2026 Main Event でよく使われたもの
+// (gol.gg, 2026-11-19 時点: mid 3回以上, jungle 5回以上)
 const POOL = {
   mid: [
     "Orianna",
@@ -14,6 +14,13 @@ const POOL = {
     "LeBlanc",
     "Yone",
     "Twisted Fate",
+    "Syndra",
+    "Anivia",
+    "Annie",
+    "Ryze",
+    "Ahri",
+    "Sylas",
+    "Aurora",
   ],
   jg: [
     "Naafiri",
@@ -21,6 +28,11 @@ const POOL = {
     "Jarvan IV",
     "Qiyana",
     "Wukong",
+    "Lee Sin",
+    "Nocturne",
+    "Vi",
+    "Trundle",
+    "Xin Zhao",
   ],
 };
 
@@ -32,6 +44,7 @@ const ICON_ID = {
   LeBlanc: "Leblanc",
   Wukong: "MonkeyKing",
   "Twisted Fate": "TwistedFate",
+  "Xin Zhao": "XinZhao",
 };
 const championId = (name) => ICON_ID[name] || name;
 const iconUrl = (name) =>
