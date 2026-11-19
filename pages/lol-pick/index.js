@@ -681,13 +681,16 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
                   </li>
                 ))}
               </ul>
-              <button
-                className="link-button"
-                style={{ marginLeft: 18 }}
-                onClick={() => insertItem(si, s.items.length)}
-              >
-                + メモ
-              </button>
+              {/* メモがあるときは「下に追加」で足りるので空のときだけ出す */}
+              {s.items.length === 0 && (
+                <button
+                  className="link-button"
+                  style={{ marginLeft: 18 }}
+                  onClick={() => insertItem(si, 0)}
+                >
+                  + メモ
+                </button>
+              )}
             </section>
           ))}
         </div>
@@ -721,23 +724,66 @@ function RowActions({
   onAddBelow,
   onDelete,
 }) {
+  // メニューの表示位置 (ダイアログのスクロールで切れないよう fixed 配置)
+  const [pos, setPos] = useState(null);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const close = () => setPos(null);
+    const onPointerDown = (e) => {
+      if (!ref.current?.contains(e.target)) close();
+    };
+    const onKeyDown = (e) => e.key === "Escape" && close();
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  const toggle = (e) => {
+    if (pos) return setPos(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    const menuH = 5 * 31 + 10;
+    const top =
+      r.bottom + 4 + menuH > window.innerHeight ? r.top - 4 - menuH : r.bottom + 4;
+    setPos({ top: Math.max(4, top), right: window.innerWidth - r.right });
+  };
+  const run = (f) => () => {
+    setPos(null);
+    f();
+  };
+
   return (
-    <span className="row-actions">
-      <button title="上へ移動" disabled={upDisabled} onClick={onUp}>
-        ↑
+    <span className="row-actions" ref={ref}>
+      <button
+        className={`more-button${pos ? " open" : ""}`}
+        title="操作"
+        onClick={toggle}
+      >
+        ⋯
       </button>
-      <button title="下へ移動" disabled={downDisabled} onClick={onDown}>
-        ↓
-      </button>
-      <button title={`上に${label}を追加`} onClick={onAddAbove}>
-        +↑
-      </button>
-      <button title={`下に${label}を追加`} onClick={onAddBelow}>
-        +↓
-      </button>
-      <button title="削除" className="danger" onClick={onDelete}>
-        ×
-      </button>
+      {pos && (
+        <div className="row-menu" style={{ top: pos.top, right: pos.right }}>
+          <button disabled={upDisabled} onClick={run(onUp)}>
+            ↑ 上へ移動
+          </button>
+          <button disabled={downDisabled} onClick={run(onDown)}>
+            ↓ 下へ移動
+          </button>
+          <button onClick={run(onAddAbove)}>＋ 上に{label}を追加</button>
+          <button onClick={run(onAddBelow)}>＋ 下に{label}を追加</button>
+          <button className="danger" onClick={run(onDelete)}>
+            × 削除
+          </button>
+        </div>
+      )}
     </span>
   );
 }
@@ -1020,34 +1066,46 @@ function GlobalStyles() {
         border-color: #3a3a3a;
       }
       .row-actions {
-        display: flex;
-        gap: 2px;
         flex-shrink: 0;
-        opacity: 0;
       }
-      .memo-row:hover > .row-actions,
-      .memo-row:focus-within > .row-actions {
-        opacity: 1;
-      }
-      @media (hover: none) {
-        .row-actions {
-          opacity: 1;
-        }
-      }
-      .row-actions button {
-        min-width: 26px;
+      .more-button {
+        width: 29px;
         height: 29px;
-        padding: 0 4px;
-        font-size: 12px;
-        color: #999;
+        padding: 0;
+        font-size: 16px;
+        line-height: 1;
+        color: #777;
         background: transparent;
         border-color: transparent;
       }
-      .row-actions button:hover:not(:disabled) {
+      .more-button:hover,
+      .more-button.open {
         color: #e6e6e6;
         border-color: #3a3a3a;
       }
-      .row-actions button.danger {
+      .row-menu {
+        position: fixed;
+        z-index: 110;
+        display: flex;
+        flex-direction: column;
+        min-width: 140px;
+        padding: 4px;
+        background: #222;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      }
+      .row-menu button {
+        text-align: left;
+        padding: 6px 10px;
+        font-size: 13px;
+        background: transparent;
+        border-color: transparent;
+      }
+      .row-menu button:hover:not(:disabled) {
+        background: #2e2e2e;
+      }
+      .row-menu button.danger {
         color: #e06c75;
       }
       .memo-text {
