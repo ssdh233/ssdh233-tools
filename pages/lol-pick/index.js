@@ -15,10 +15,9 @@ const POOL = {
     "Yone",
     "Twisted Fate",
     "Syndra",
-    "Anivia",
     "Annie",
     "Ryze",
-    "Ahri",
+    // "Ahri",
     "Sylas",
     "Aurora",
   ],
@@ -29,8 +28,8 @@ const POOL = {
     "Qiyana",
     "Wukong",
     "Lee Sin",
-    "Nocturne",
-    "Vi",
+    // "Nocturne",
+    // "Vi",
     "Trundle",
     "Xin Zhao",
   ],
@@ -98,6 +97,8 @@ export default function LolPick() {
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, text, resolved }] } (プロジェクト共通)
   const [memos, setMemos] = useState({});
+  // 右画面のメインメモ (plain text, プロジェクト共通)
+  const [mainMemo, setMainMemo] = useState("");
   const [loaded, setLoaded] = useState(false);
   // 5時をまたいだら本日の表示を切り替える
   const [today, setToday] = useState(dayKey);
@@ -122,6 +123,10 @@ export default function LolPick() {
       }
     } catch (e) {}
     setMemos(savedMemos);
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (typeof saved.mainMemo === "string") setMainMemo(saved.mainMemo);
+    } catch (e) {}
     if (!list.length) list = [newProject("プロジェクト1")];
     if (!list.some((p) => p.id === id)) id = list[0].id;
     setProjects(list);
@@ -134,10 +139,10 @@ export default function LolPick() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ projects, currentId, memos })
+        JSON.stringify({ projects, currentId, memos, mainMemo })
       );
     } catch (e) {}
-  }, [projects, currentId, memos, loaded]);
+  }, [projects, currentId, memos, mainMemo, loaded]);
 
   const project = projects.find((p) => p.id === currentId);
   const records = project?.records || {};
@@ -257,73 +262,110 @@ export default function LolPick() {
   if (!project) return null;
 
   return (
-    <main style={{ maxWidth: 520, margin: "auto", padding: "16px 16px 32px" }}>
+    <div className="layout">
       <GlobalStyles />
-      <h1 style={{ fontSize: 24, margin: "16px 0 24px" }}>LoL ランダムピック</h1>
+      <main className="left-pane">
+        <h1 style={{ fontSize: 24, margin: "16px 0 24px" }}>LoL ランダムピック</h1>
 
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 6,
-          marginBottom: 16,
-        }}
-      >
-        <select
-          className="project-select"
-          value={currentId}
-          onChange={(e) => setCurrentId(e.target.value)}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 6,
+            marginBottom: 16,
+          }}
         >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
+          <select
+            className="project-select"
+            value={currentId}
+            onChange={(e) => setCurrentId(e.target.value)}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={addProject}>新規</button>
+          <button onClick={renameProject}>名前変更</button>
+          <button onClick={deleteProject}>削除</button>
+        </div>
+
+        <div
+          className="card"
+          style={{
+            fontSize: 18,
+            marginBottom: 16,
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "4px 24px",
+          }}
+        >
+          <span>
+            <span className="label">本日</span>
+            <WinLoss record={todayRecord} />
+          </span>
+          <span>
+            <span className="label">合計</span>
+            <WinLoss record={sumRecords(Object.keys(POOL))} />
+          </span>
+        </div>
+
+        <button
+          className="primary"
+          onClick={pick}
+          style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
+        >
+          ランダム選出 (MID {PICK_COUNT.mid} / JG {PICK_COUNT.jg})
+        </button>
+
+        {picked &&
+          Object.keys(PICK_COUNT).map((role) => (
+            <section key={role} style={{ marginTop: 20 }}>
+              <h2 className="section-title">{ROLE_LABEL[role]}</h2>
+              {picked[role]
+                .filter((name) => POOL[role].includes(name))
+                .sort(
+                  (a, b) =>
+                    markedFirst(role, a, b) ||
+                    getRecord(role, a).w - getRecord(role, b).w
+                )
+                .map((name) => (
+                  <Row
+                    key={name}
+                    role={role}
+                    name={name}
+                    record={getRecord(role, name)}
+                    onAdd={(field, d) => addRecord(role, name, field, d)}
+                    selected={isSelected(role, name)}
+                    onToggleSelect={() => toggleSelect(role, name)}
+                    memos={getMemos(role, name)}
+                    onMemosChange={(next) => changeMemos(role, name, next)}
+                    big
+                  />
+                ))}
+            </section>
           ))}
-        </select>
-        <button onClick={addProject}>新規</button>
-        <button onClick={renameProject}>名前変更</button>
-        <button onClick={deleteProject}>削除</button>
-      </div>
 
-      <div
-        className="card"
-        style={{
-          fontSize: 18,
-          marginBottom: 16,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "4px 24px",
-        }}
-      >
-        <span>
-          <span className="label">本日</span>
-          <WinLoss record={todayRecord} />
-        </span>
-        <span>
-          <span className="label">合計</span>
-          <WinLoss record={sumRecords(Object.keys(POOL))} />
-        </span>
-      </div>
-
-      <button
-        className="primary"
-        onClick={pick}
-        style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
-      >
-        ランダム選出 (MID {PICK_COUNT.mid} / JG {PICK_COUNT.jg})
-      </button>
-
-      {picked &&
-        Object.keys(PICK_COUNT).map((role) => (
-          <section key={role} style={{ marginTop: 20 }}>
-            <h2 className="section-title">{ROLE_LABEL[role]}</h2>
-            {picked[role]
-              .filter((name) => POOL[role].includes(name))
+        <h2 style={{ fontSize: 18, margin: "40px 0 8px" }}>チャンピオン一覧</h2>
+        {Object.keys(POOL).map((role) => (
+          <section key={role} style={{ marginBottom: 20 }}>
+            <h3 className="section-title">
+              <span>
+                {ROLE_LABEL[role]}{" "}
+                <span className="label">({POOL[role].length})</span>
+              </span>
+              <span style={{ fontSize: 13, fontWeight: "normal" }}>
+                <WinLoss record={sumRecords([role])} />
+              </span>
+            </h3>
+            {[...POOL[role]]
               .sort(
                 (a, b) =>
                   markedFirst(role, a, b) ||
-                  getRecord(role, a).w - getRecord(role, b).w
+                  games(role, b) - games(role, a) ||
+                  getRecord(role, b).w - getRecord(role, a).w
               )
               .map((name) => (
                 <Row
@@ -336,51 +378,26 @@ export default function LolPick() {
                   onToggleSelect={() => toggleSelect(role, name)}
                   memos={getMemos(role, name)}
                   onMemosChange={(next) => changeMemos(role, name, next)}
-                  big
                 />
               ))}
           </section>
         ))}
 
-      <h2 style={{ fontSize: 18, margin: "40px 0 8px" }}>チャンピオン一覧</h2>
-      {Object.keys(POOL).map((role) => (
-        <section key={role} style={{ marginBottom: 20 }}>
-          <h3 className="section-title">
-            <span>
-              {ROLE_LABEL[role]}{" "}
-              <span className="label">({POOL[role].length})</span>
-            </span>
-            <span style={{ fontSize: 13, fontWeight: "normal" }}>
-              <WinLoss record={sumRecords([role])} />
-            </span>
-          </h3>
-          {[...POOL[role]]
-            .sort(
-              (a, b) =>
-                markedFirst(role, a, b) ||
-                games(role, b) - games(role, a) ||
-                getRecord(role, b).w - getRecord(role, a).w
-            )
-            .map((name) => (
-              <Row
-                key={name}
-                role={role}
-                name={name}
-                record={getRecord(role, name)}
-                onAdd={(field, d) => addRecord(role, name, field, d)}
-                selected={isSelected(role, name)}
-                onToggleSelect={() => toggleSelect(role, name)}
-                memos={getMemos(role, name)}
-                onMemosChange={(next) => changeMemos(role, name, next)}
-              />
-            ))}
-        </section>
-      ))}
+        <button className="link-button danger" onClick={resetRecords}>
+          勝敗記録リセット
+        </button>
+      </main>
 
-      <button className="link-button danger" onClick={resetRecords}>
-        勝敗記録リセット
-      </button>
-    </main>
+      <aside className="memo-pane">
+        <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>メインメモ</h2>
+        <textarea
+          className="main-memo"
+          placeholder="ここに自由にメモ"
+          value={mainMemo}
+          onChange={(e) => setMainMemo(e.target.value)}
+        />
+      </aside>
+    </div>
   );
 }
 
@@ -599,6 +616,38 @@ function GlobalStyles() {
       }
       a {
         color: #7aa2f7;
+      }
+      .layout {
+        display: flex;
+        align-items: flex-start;
+        min-height: 100vh;
+      }
+      .left-pane {
+        width: 520px;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        padding: 16px 24px 32px;
+      }
+      .memo-pane {
+        flex: 1;
+        min-width: 0;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        padding: 32px 24px 24px;
+        border-left: 1px solid #2c2c2c;
+      }
+      .main-memo {
+        flex: 1;
+        width: 100%;
+        resize: none;
+        overflow: auto;
+        font-size: 15px;
+        line-height: 1.6;
+        padding: 12px;
       }
       input,
       textarea,
