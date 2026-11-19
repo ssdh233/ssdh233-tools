@@ -97,7 +97,7 @@ export default function LolPick() {
   // daily: { "2026-11-16": { w: 2, l: 1 }, ... } (日ごとの合計)
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
-  // memos: { "mid:Orianna": [{ id, text, resolved }] } (プロジェクト共通)
+  // memos: { "mid:Orianna": [{ id, title, items: [{ id, text, resolved }] }] } (プロジェクト共通)
   const [memos, setMemos] = useState({});
   const [mainMemoOpen, setMainMemoOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -290,7 +290,7 @@ export default function LolPick() {
         <button onClick={deleteProject}>削除</button>
         <button
           className={`memo-button main${
-            mainMemos.some((m) => !m.resolved) ? " has-memo" : ""
+            countUnresolved(mainMemos) ? " has-memo" : ""
           }`}
           style={{ marginLeft: "auto" }}
           onClick={() => setMainMemoOpen(true)}
@@ -433,7 +433,7 @@ function Row({
 }) {
   const [open, setOpen] = useState(false);
   const size = big ? 48 : 32;
-  const unresolved = memos.filter((m) => !m.resolved);
+  const unresolved = countUnresolved(memos);
   return (
     <div
       className={`champ-row${selected ? " selected" : ""}`}
@@ -478,7 +478,7 @@ function Row({
         onAdd={(d) => onAdd("l", d)}
       />
       <button
-        className={`memo-button${unresolved.length ? " has-memo" : ""}`}
+        className={`memo-button${unresolved ? " has-memo" : ""}`}
         onClick={() => setOpen(true)}
       >
         メモ
@@ -495,22 +495,101 @@ function Row({
   );
 }
 
-// 箇条書きのメモのポップアップ。チェックで解決済み / 未解決を切り替える
+// memos の形式: [{ id, title, items: [{ id, text, resolved }] }]
+// 旧形式 ([{ id, text, resolved }]) はタイトルなしの1セクションとして扱う
+function normalizeMemos(memos) {
+  if (!Array.isArray(memos) || !memos.length) return [];
+  if (memos.every((s) => Array.isArray(s.items))) return memos;
+  return [
+    {
+      id: "legacy",
+      title: "",
+      items: memos.filter((m) => !Array.isArray(m.items)),
+    },
+  ];
+}
+
+function countUnresolved(memos) {
+  return normalizeMemos(memos).reduce(
+    (n, s) => n + s.items.filter((m) => !m.resolved).length,
+    0
+  );
+}
+
+// セクション分けしたメモのポップアップ。チェックで解決済み / 未解決を切り替える
 function MemoDialog({ name, title, memos, onChange, onClose }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    const t = text.trim();
-    if (!t) return;
-    onChange([...memos, { id: genId(), text: t, resolved: false }]);
-    setText("");
+  const sections = normalizeMemos(memos);
+  // 追加した行にフォーカスを移す
+  const [focusId, setFocusId] = useState(null);
+
+  const newItem = () => ({ id: genId(), text: "", resolved: false });
+  const mapSection = (si, f) =>
+    onChange(sections.map((s, i) => (i === si ? f(s) : s)));
+
+  const insertSection = (at) => {
+    const s = { id: genId(), title: "", items: [] };
+    onChange([...sections.slice(0, at), s, ...sections.slice(at)]);
+    setFocusId(s.id);
   };
-  const patch = (id, p) =>
-    onChange(memos.map((m) => (m.id === id ? { ...m, ...p } : m)));
+  const moveSection = (si, d) => {
+    const j = si + d;
+    if (j < 0 || j >= sections.length) return;
+    const next = [...sections];
+    [next[si], next[j]] = [next[j], next[si]];
+    onChange(next);
+  };
+  const removeSection = (si) => {
+    const s = sections[si];
+    if (
+      s.items.some((m) => m.text.trim()) &&
+      !confirm(`セクション「${s.title || "タイトルなし"}」を削除しますか？`)
+    )
+      return;
+    onChange(sections.filter((_, i) => i !== si));
+  };
+
+  const insertItem = (si, at) => {
+    const it = newItem();
+    mapSection(si, (s) => ({
+      ...s,
+      items: [...s.items.slice(0, at), it, ...s.items.slice(at)],
+    }));
+    setFocusId(it.id);
+  };
+  const patchItem = (si, id, p) =>
+    mapSection(si, (s) => ({
+      ...s,
+      items: s.items.map((m) => (m.id === id ? { ...m, ...p } : m)),
+    }));
+  const removeItem = (si, ii) =>
+    mapSection(si, (s) => ({ ...s, items: s.items.filter((_, k) => k !== ii) }));
+  // セクションの端を越えたら隣のセクションへ移す
+  const moveItem = (si, ii, d) => {
+    const next = sections.map((s) => ({ ...s, items: [...s.items] }));
+    const [it] = next[si].items.splice(ii, 1);
+    const j = ii + d;
+    if (j >= 0 && j <= next[si].items.length) next[si].items.splice(j, 0, it);
+    else if (d < 0 && si > 0) next[si - 1].items.push(it);
+    else if (d > 0 && si < next.length - 1) next[si + 1].items.unshift(it);
+    else return;
+    onChange(next);
+  };
+
+  // 閉じるときに空のメモ・空のセクションを片付ける
+  const close = () => {
+    const pruned = sections
+      .map((s) => ({ ...s, items: s.items.filter((m) => m.text.trim()) }))
+      .filter((s) => s.title.trim() || s.items.length);
+    if (JSON.stringify(pruned) !== JSON.stringify(sections)) onChange(pruned);
+    onClose();
+  };
+
+  const lastSi = sections.length - 1;
 
   return (
     <div
       className="overlay"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => e.target === e.currentTarget && close()}
     >
       <div className="dialog">
         <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>
@@ -521,67 +600,145 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
           )}
         </h2>
         <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
-          チェックを入れると解決済みになります。
+          チェックで解決済み。Enter で下にメモを追加、Shift+Enter で改行。
         </p>
         <div style={{ overflowY: "auto", flex: 1 }}>
-          {memos.length === 0 && (
+          {sections.length === 0 && (
             <p style={{ color: "#666", fontSize: 14 }}>メモはまだありません。</p>
           )}
-          <ul className="memo-list">
-            {memos.map((m) => (
-              <li key={m.id} className={m.resolved ? "resolved" : ""}>
+          {sections.map((s, si) => (
+            <section key={s.id} className="memo-section">
+              <div className="memo-row">
                 <input
-                  type="checkbox"
-                  title={m.resolved ? "未解決に戻す" : "解決済みにする"}
-                  checked={!!m.resolved}
-                  onChange={() => patch(m.id, { resolved: !m.resolved })}
+                  className="memo-title"
+                  placeholder="セクション名"
+                  autoFocus={focusId === s.id}
+                  value={s.title}
+                  onChange={(e) =>
+                    mapSection(si, (x) => ({ ...x, title: e.target.value }))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      insertItem(si, 0);
+                    }
+                  }}
                 />
-                <AutoTextarea
-                  className="memo-text"
-                  value={m.text}
-                  onChange={(e) => patch(m.id, { text: e.target.value })}
+                <RowActions
+                  label="セクション"
+                  upDisabled={si === 0}
+                  downDisabled={si === lastSi}
+                  onUp={() => moveSection(si, -1)}
+                  onDown={() => moveSection(si, 1)}
+                  onAddAbove={() => insertSection(si)}
+                  onAddBelow={() => insertSection(si + 1)}
+                  onDelete={() => removeSection(si)}
                 />
-                <button
-                  className="link-button danger"
-                  onClick={() => onChange(memos.filter((x) => x.id !== m.id))}
-                >
-                  削除
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <AutoTextarea
-            autoFocus
-            style={{ flex: 1, fontSize: 14, padding: 6 }}
-            placeholder="新しいメモ (Shift+Enter で改行)"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                add();
-              }
-            }}
-          />
-          <button onClick={add} disabled={!text.trim()}>
-            追加
-          </button>
+              </div>
+              <ul className="memo-list">
+                {s.items.map((m, ii) => (
+                  <li
+                    key={m.id}
+                    className={`memo-row${m.resolved ? " resolved" : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      title={m.resolved ? "未解決に戻す" : "解決済みにする"}
+                      checked={!!m.resolved}
+                      onChange={() =>
+                        patchItem(si, m.id, { resolved: !m.resolved })
+                      }
+                    />
+                    <AutoTextarea
+                      className="memo-text"
+                      placeholder="メモ"
+                      autoFocus={focusId === m.id}
+                      value={m.text}
+                      onChange={(e) =>
+                        patchItem(si, m.id, { text: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === "Enter" &&
+                          !e.shiftKey &&
+                          !e.nativeEvent.isComposing
+                        ) {
+                          e.preventDefault();
+                          insertItem(si, ii + 1);
+                        }
+                      }}
+                    />
+                    <RowActions
+                      label="メモ"
+                      upDisabled={si === 0 && ii === 0}
+                      downDisabled={si === lastSi && ii === s.items.length - 1}
+                      onUp={() => moveItem(si, ii, -1)}
+                      onDown={() => moveItem(si, ii, 1)}
+                      onAddAbove={() => insertItem(si, ii)}
+                      onAddBelow={() => insertItem(si, ii + 1)}
+                      onDelete={() => removeItem(si, ii)}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <button
+                className="link-button"
+                style={{ marginLeft: 18 }}
+                onClick={() => insertItem(si, s.items.length)}
+              >
+                + メモ
+              </button>
+            </section>
+          ))}
         </div>
         <div
-          style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            marginTop: 16,
+          }}
         >
-          <button className="primary" onClick={onClose}>
+          <button onClick={() => insertSection(sections.length)}>
+            + セクション
+          </button>
+          <button className="primary" onClick={close}>
             閉じる
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+// 行ごとの操作ボタン (上下移動 / 上下に追加 / 削除)
+function RowActions({
+  label,
+  upDisabled,
+  downDisabled,
+  onUp,
+  onDown,
+  onAddAbove,
+  onAddBelow,
+  onDelete,
+}) {
+  return (
+    <span className="row-actions">
+      <button title="上へ移動" disabled={upDisabled} onClick={onUp}>
+        ↑
+      </button>
+      <button title="下へ移動" disabled={downDisabled} onClick={onDown}>
+        ↓
+      </button>
+      <button title={`上に${label}を追加`} onClick={onAddAbove}>
+        +↑
+      </button>
+      <button title={`下に${label}を追加`} onClick={onAddBelow}>
+        +↓
+      </button>
+      <button title="削除" className="danger" onClick={onDelete}>
+        ×
+      </button>
+    </span>
   );
 }
 
@@ -836,8 +993,62 @@ function GlobalStyles() {
         margin: 6px 0 0;
         accent-color: #9ece6a;
       }
-      .memo-list .link-button {
-        line-height: 29px;
+      .dialog {
+        max-width: 560px;
+      }
+      .memo-section + .memo-section {
+        margin-top: 12px;
+        padding-top: 8px;
+        border-top: 1px solid #2c2c2c;
+      }
+      .memo-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .memo-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: bold;
+        padding: 4px 6px;
+        background: transparent;
+        border-color: transparent;
+      }
+      .memo-title:hover,
+      .memo-title:focus {
+        border-color: #3a3a3a;
+      }
+      .row-actions {
+        display: flex;
+        gap: 2px;
+        flex-shrink: 0;
+        opacity: 0;
+      }
+      .memo-row:hover > .row-actions,
+      .memo-row:focus-within > .row-actions {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        .row-actions {
+          opacity: 1;
+        }
+      }
+      .row-actions button {
+        min-width: 26px;
+        height: 29px;
+        padding: 0 4px;
+        font-size: 12px;
+        color: #999;
+        background: transparent;
+        border-color: transparent;
+      }
+      .row-actions button:hover:not(:disabled) {
+        color: #e6e6e6;
+        border-color: #3a3a3a;
+      }
+      .row-actions button.danger {
+        color: #e06c75;
       }
       .memo-text {
         flex: 1;
