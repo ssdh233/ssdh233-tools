@@ -676,15 +676,6 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
                           }
                         }}
                       />
-                      <button
-                        className="archive-button"
-                        title={m.resolved ? "アーカイブから戻す" : "アーカイブ"}
-                        onClick={() =>
-                          patchItem(si, m.id, { resolved: !m.resolved })
-                        }
-                      >
-                        {m.resolved ? <UnarchiveIcon /> : <ArchiveIcon />}
-                      </button>
                       <RowActions
                         label="メモ"
                         upDisabled={si === 0 && vi === 0}
@@ -694,6 +685,10 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
                         onAddAbove={() => insertItem(si, ii)}
                         onAddBelow={() => insertItem(si, ii + 1)}
                         onDelete={() => removeItem(si, m.id)}
+                        archived={!!m.resolved}
+                        onArchive={() =>
+                          patchItem(si, m.id, { resolved: !m.resolved })
+                        }
                       />
                     </li>
                   );
@@ -740,27 +735,7 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
   );
 }
 
-function ArchiveIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
-      <path d="M10 12h4" />
-    </svg>
-  );
-}
-
-function UnarchiveIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
-      <path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5" />
-    </svg>
-  );
-}
-
-// 行ごとの操作ボタン (上下移動 / 上下に追加 / 削除)
+// 行ごとの操作ボタン (上下移動 / 上下に追加 / アーカイブ / 削除)
 function RowActions({
   label,
   upDisabled,
@@ -770,6 +745,8 @@ function RowActions({
   onAddAbove,
   onAddBelow,
   onDelete,
+  archived,
+  onArchive,
 }) {
   // メニューの表示位置 (ダイアログのスクロールで切れないよう fixed 配置)
   const [pos, setPos] = useState(null);
@@ -797,7 +774,7 @@ function RowActions({
   const toggle = (e) => {
     if (pos) return setPos(null);
     const r = e.currentTarget.getBoundingClientRect();
-    const menuH = 5 * 31 + 10;
+    const menuH = (onArchive ? 6 : 5) * 31 + 10;
     const top =
       r.bottom + 4 + menuH > window.innerHeight ? r.top - 4 - menuH : r.bottom + 4;
     setPos({ top: Math.max(4, top), right: window.innerWidth - r.right });
@@ -826,6 +803,11 @@ function RowActions({
           </button>
           <button onClick={run(onAddAbove)}>＋ 上に{label}を追加</button>
           <button onClick={run(onAddBelow)}>＋ 下に{label}を追加</button>
+          {onArchive && (
+            <button onClick={run(onArchive)}>
+              {archived ? "↩ アーカイブから戻す" : "□ アーカイブ"}
+            </button>
+          )}
           <button className="danger" onClick={run(onDelete)}>
             × 削除
           </button>
@@ -1079,22 +1061,6 @@ function GlobalStyles() {
         content: "•";
         color: #666;
         line-height: 29px;
-      }
-      .archive-button {
-        width: 29px;
-        height: 29px;
-        padding: 0;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #777;
-        background: transparent;
-        border-color: transparent;
-      }
-      .archive-button:hover {
-        color: #e6e6e6;
-        border-color: #3a3a3a;
       }
       button.toggle-on {
         border-color: #7aa2f7;
