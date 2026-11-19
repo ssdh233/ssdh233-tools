@@ -65,6 +65,8 @@ const STORAGE_KEY = "lol-pick";
 const key = (role, name) => `${role}:${name}`;
 const genId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+const MAIN_MEMO_KEY = "main";
+
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -97,8 +99,7 @@ export default function LolPick() {
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, text, resolved }] } (プロジェクト共通)
   const [memos, setMemos] = useState({});
-  // 右側のメインメモ (plain text, プロジェクト共通)
-  const [mainMemo, setMainMemo] = useState("");
+  const [mainMemoOpen, setMainMemoOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // 5時をまたいだら本日の表示を切り替える
   const [today, setToday] = useState(dayKey);
@@ -123,10 +124,6 @@ export default function LolPick() {
       }
     } catch (e) {}
     setMemos(savedMemos);
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      if (typeof saved.mainMemo === "string") setMainMemo(saved.mainMemo);
-    } catch (e) {}
     if (!list.length) list = [newProject("プロジェクト1")];
     if (!list.some((p) => p.id === id)) id = list[0].id;
     setProjects(list);
@@ -139,10 +136,10 @@ export default function LolPick() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ projects, currentId, memos, mainMemo })
+        JSON.stringify({ projects, currentId, memos })
       );
     } catch (e) {}
-  }, [projects, currentId, memos, mainMemo, loaded]);
+  }, [projects, currentId, memos, loaded]);
 
   const project = projects.find((p) => p.id === currentId);
   const records = project?.records || {};
@@ -227,6 +224,8 @@ export default function LolPick() {
   const getMemos = (role, name) => memos[key(role, name)] || [];
   const changeMemos = (role, name, next) =>
     setMemos((m) => ({ ...m, [key(role, name)]: next }));
+  // チャンピオンに紐づかないメインメモ (プロジェクト共通)
+  const mainMemos = memos[MAIN_MEMO_KEY] || [];
   const sumRecords = (roles) => {
     const total = { w: 0, l: 0 };
     for (const role of roles)
@@ -289,7 +288,26 @@ export default function LolPick() {
         <button onClick={addProject}>新規</button>
         <button onClick={renameProject}>名前変更</button>
         <button onClick={deleteProject}>削除</button>
+        <button
+          className={`memo-button${
+            mainMemos.some((m) => !m.resolved) ? " has-memo" : ""
+          }`}
+          style={{ marginLeft: "auto" }}
+          onClick={() => setMainMemoOpen(true)}
+        >
+          メインメモ
+        </button>
       </div>
+      {mainMemoOpen && (
+        <MemoDialog
+          title="メインメモ"
+          memos={mainMemos}
+          onChange={(next) =>
+            setMemos((m) => ({ ...m, [MAIN_MEMO_KEY]: next }))
+          }
+          onClose={() => setMainMemoOpen(false)}
+        />
+      )}
 
       <div
         className="card"
@@ -386,15 +404,6 @@ export default function LolPick() {
         勝敗記録リセット
       </button>
 
-      <aside className="memo-pane">
-        <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>メインメモ</h2>
-        <textarea
-          className="main-memo"
-          placeholder="ここに自由にメモ"
-          value={mainMemo}
-          onChange={(e) => setMainMemo(e.target.value)}
-        />
-      </aside>
     </main>
   );
 }
@@ -487,7 +496,7 @@ function Row({
 }
 
 // 箇条書きのメモのポップアップ。チェックで解決済み / 未解決を切り替える
-function MemoDialog({ name, memos, onChange, onClose }) {
+function MemoDialog({ name, title, memos, onChange, onClose }) {
   const [text, setText] = useState("");
   const add = () => {
     const t = text.trim();
@@ -505,7 +514,11 @@ function MemoDialog({ name, memos, onChange, onClose }) {
     >
       <div className="dialog">
         <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>
-          メモ<span style={{ color: "#7aa2f7" }}>（{name}）</span>
+          {title || (
+            <>
+              メモ<span style={{ color: "#7aa2f7" }}>（{name}）</span>
+            </>
+          )}
         </h2>
         <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
           チェックを入れると解決済みになります。
@@ -614,36 +627,6 @@ function GlobalStyles() {
       }
       a {
         color: #7aa2f7;
-      }
-      .memo-pane {
-        display: flex;
-        flex-direction: column;
-        margin-top: 40px;
-      }
-      .main-memo {
-        width: 100%;
-        min-height: 240px;
-        box-sizing: border-box;
-        resize: vertical;
-        font-size: 15px;
-        line-height: 1.6;
-        padding: 12px;
-      }
-      /* 幅が足りるときは中央カラムの右側に固定表示 */
-      @media (min-width: 1100px) {
-        .memo-pane {
-          position: fixed;
-          top: 32px;
-          bottom: 24px;
-          left: calc(50% + 260px + 24px);
-          right: 24px;
-          margin-top: 0;
-        }
-        .main-memo {
-          flex: 1;
-          min-height: 0;
-          resize: none;
-        }
       }
       input,
       textarea,
