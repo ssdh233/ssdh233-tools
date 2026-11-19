@@ -289,18 +289,18 @@ export default function LolPick() {
         <button onClick={renameProject}>名前変更</button>
         <button onClick={deleteProject}>削除</button>
         <button
-          className={`memo-button${
+          className={`memo-button main${
             mainMemos.some((m) => !m.resolved) ? " has-memo" : ""
           }`}
           style={{ marginLeft: "auto" }}
           onClick={() => setMainMemoOpen(true)}
         >
-          メインメモ
+          メモ
         </button>
       </div>
       {mainMemoOpen && (
         <MemoDialog
-          title="メインメモ"
+          title="メモ"
           memos={mainMemos}
           onChange={(next) =>
             setMemos((m) => ({ ...m, [MAIN_MEMO_KEY]: next }))
@@ -780,6 +780,12 @@ function GlobalStyles() {
         font-size: 13px;
         white-space: nowrap;
         flex-shrink: 0;
+      }
+      /* プロジェクト行では他のボタンと同じ高さにする */
+      .memo-button.main {
+        height: auto;
+        padding: 8px 12px;
+        font-size: 14px;
       }
       .memo-button.has-memo {
         color: #e06c75;
