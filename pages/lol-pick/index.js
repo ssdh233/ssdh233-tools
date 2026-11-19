@@ -289,9 +289,7 @@ export default function LolPick() {
         <button onClick={renameProject}>名前変更</button>
         <button onClick={deleteProject}>削除</button>
         <button
-          className={`memo-button main${
-            countUnresolved(mainMemos) ? " has-memo" : ""
-          }`}
+          className="memo-button main"
           style={{ marginLeft: "auto" }}
           onClick={() => setMainMemoOpen(true)}
         >
@@ -509,6 +507,7 @@ function normalizeMemos(memos) {
   ];
 }
 
+// アーカイブされていないメモの数 (互換のため旧フィールド名 resolved をアーカイブ扱いにしている)
 function countUnresolved(memos) {
   return normalizeMemos(memos).reduce(
     (n, s) => n + s.items.filter((m) => !m.resolved).length,
@@ -516,11 +515,17 @@ function countUnresolved(memos) {
   );
 }
 
-// セクション分けしたメモのポップアップ。チェックで解決済み / 未解決を切り替える
+// セクション分けしたメモのポップアップ。アーカイブしたメモは切り替えで表示する
 function MemoDialog({ name, title, memos, onChange, onClose }) {
   const sections = normalizeMemos(memos);
   // 追加した行にフォーカスを移す
   const [focusId, setFocusId] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const isVisible = (m) => showArchived || !m.resolved;
+  const archivedCount = sections.reduce(
+    (n, s) => n + s.items.filter((m) => m.resolved).length,
+    0
+  );
 
   const newItem = () => ({ id: genId(), text: "", resolved: false });
   const mapSection = (si, f) =>
@@ -561,15 +566,22 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
       ...s,
       items: s.items.map((m) => (m.id === id ? { ...m, ...p } : m)),
     }));
-  const removeItem = (si, ii) =>
-    mapSection(si, (s) => ({ ...s, items: s.items.filter((_, k) => k !== ii) }));
-  // セクションの端を越えたら隣のセクションへ移す
-  const moveItem = (si, ii, d) => {
+  const removeItem = (si, id) =>
+    mapSection(si, (s) => ({ ...s, items: s.items.filter((m) => m.id !== id) }));
+  // 表示中の隣のメモと入れ替える。セクションの端を越えたら隣のセクションへ移す
+  const moveItem = (si, id, d) => {
     const next = sections.map((s) => ({ ...s, items: [...s.items] }));
-    const [it] = next[si].items.splice(ii, 1);
-    const j = ii + d;
-    if (j >= 0 && j <= next[si].items.length) next[si].items.splice(j, 0, it);
-    else if (d < 0 && si > 0) next[si - 1].items.push(it);
+    const items = next[si].items;
+    const visible = items.filter(isVisible);
+    const neighbor = visible[visible.findIndex((m) => m.id === id) + d];
+    const it = items.splice(
+      items.findIndex((m) => m.id === id),
+      1
+    )[0];
+    if (neighbor) {
+      const ni = items.indexOf(neighbor);
+      items.splice(d < 0 ? ni : ni + 1, 0, it);
+    } else if (d < 0 && si > 0) next[si - 1].items.push(it);
     else if (d > 0 && si < next.length - 1) next[si + 1].items.unshift(it);
     else return;
     onChange(next);
@@ -600,7 +612,7 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
           )}
         </h2>
         <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
-          チェックで解決済み。Enter で下にメモを追加、Shift+Enter で改行。
+          Enter で下にメモを追加、Shift+Enter で改行。
         </p>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {sections.length === 0 && (
@@ -636,53 +648,59 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
                 />
               </div>
               <ul className="memo-list">
-                {s.items.map((m, ii) => (
-                  <li
-                    key={m.id}
-                    className={`memo-row${m.resolved ? " resolved" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
-                      title={m.resolved ? "未解決に戻す" : "解決済みにする"}
-                      checked={!!m.resolved}
-                      onChange={() =>
-                        patchItem(si, m.id, { resolved: !m.resolved })
-                      }
-                    />
-                    <AutoTextarea
-                      className="memo-text"
-                      placeholder="メモ"
-                      autoFocus={focusId === m.id}
-                      value={m.text}
-                      onChange={(e) =>
-                        patchItem(si, m.id, { text: e.target.value })
-                      }
-                      onKeyDown={(e) => {
-                        if (
-                          e.key === "Enter" &&
-                          !e.shiftKey &&
-                          !e.nativeEvent.isComposing
-                        ) {
-                          e.preventDefault();
-                          insertItem(si, ii + 1);
+                {s.items.map((m, ii) => {
+                  if (!isVisible(m)) return null;
+                  const visible = s.items.filter(isVisible);
+                  const vi = visible.indexOf(m);
+                  return (
+                    <li
+                      key={m.id}
+                      className={`memo-row${m.resolved ? " archived" : ""}`}
+                    >
+                      <AutoTextarea
+                        className="memo-text"
+                        placeholder="メモ"
+                        autoFocus={focusId === m.id}
+                        value={m.text}
+                        onChange={(e) =>
+                          patchItem(si, m.id, { text: e.target.value })
                         }
-                      }}
-                    />
-                    <RowActions
-                      label="メモ"
-                      upDisabled={si === 0 && ii === 0}
-                      downDisabled={si === lastSi && ii === s.items.length - 1}
-                      onUp={() => moveItem(si, ii, -1)}
-                      onDown={() => moveItem(si, ii, 1)}
-                      onAddAbove={() => insertItem(si, ii)}
-                      onAddBelow={() => insertItem(si, ii + 1)}
-                      onDelete={() => removeItem(si, ii)}
-                    />
-                  </li>
-                ))}
+                        onKeyDown={(e) => {
+                          if (
+                            e.key === "Enter" &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing
+                          ) {
+                            e.preventDefault();
+                            insertItem(si, ii + 1);
+                          }
+                        }}
+                      />
+                      <button
+                        className="archive-button"
+                        title={m.resolved ? "アーカイブから戻す" : "アーカイブ"}
+                        onClick={() =>
+                          patchItem(si, m.id, { resolved: !m.resolved })
+                        }
+                      >
+                        {m.resolved ? <UnarchiveIcon /> : <ArchiveIcon />}
+                      </button>
+                      <RowActions
+                        label="メモ"
+                        upDisabled={si === 0 && vi === 0}
+                        downDisabled={si === lastSi && vi === visible.length - 1}
+                        onUp={() => moveItem(si, m.id, -1)}
+                        onDown={() => moveItem(si, m.id, 1)}
+                        onAddAbove={() => insertItem(si, ii)}
+                        onAddBelow={() => insertItem(si, ii + 1)}
+                        onDelete={() => removeItem(si, m.id)}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
               {/* メモがあるときは「下に追加」で足りるので空のときだけ出す */}
-              {s.items.length === 0 && (
+              {!s.items.some(isVisible) && (
                 <button
                   className="link-button"
                   style={{ marginLeft: 18 }}
@@ -701,15 +719,44 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
             marginTop: 16,
           }}
         >
-          <button onClick={() => insertSection(sections.length)}>
-            + セクション
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className={showArchived ? "toggle-on" : ""}
+              onClick={() => setShowArchived((v) => !v)}
+            >
+              {showArchived ? "アーカイブを隠す" : "アーカイブを表示"}
+              {archivedCount > 0 && ` (${archivedCount})`}
+            </button>
+            <button onClick={() => insertSection(sections.length)}>
+              + セクション
+            </button>
+          </div>
           <button className="primary" onClick={close}>
             閉じる
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function ArchiveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+      <path d="M10 12h4" />
+    </svg>
+  );
+}
+
+function UnarchiveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+      <path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5" />
+    </svg>
   );
 }
 
@@ -1033,11 +1080,25 @@ function GlobalStyles() {
         color: #666;
         line-height: 29px;
       }
-      .memo-list input[type="checkbox"] {
-        width: 16px;
-        height: 16px;
-        margin: 6px 0 0;
-        accent-color: #9ece6a;
+      .archive-button {
+        width: 29px;
+        height: 29px;
+        padding: 0;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #777;
+        background: transparent;
+        border-color: transparent;
+      }
+      .archive-button:hover {
+        color: #e6e6e6;
+        border-color: #3a3a3a;
+      }
+      button.toggle-on {
+        border-color: #7aa2f7;
+        color: #7aa2f7;
       }
       .dialog {
         max-width: 560px;
@@ -1119,9 +1180,8 @@ function GlobalStyles() {
       .memo-text:focus {
         border-color: #3a3a3a;
       }
-      .memo-list li.resolved .memo-text {
+      .memo-list li.archived .memo-text {
         color: #666;
-        text-decoration: line-through;
       }
     `}</style>
   );
