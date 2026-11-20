@@ -224,8 +224,8 @@ export default function LolPick() {
   const getMemos = (role, name) => memos[key(role, name)] || [];
   const changeMemos = (role, name, next) =>
     setMemos((m) => ({ ...m, [key(role, name)]: next }));
-  // チャンピオンに紐づかないメインメモ (プロジェクト共通)
-  const mainMemos = memos[MAIN_MEMO_KEY] || [];
+  // チャンピオンに紐づかないメインメモ (プロジェクト共通、タブあり)
+  const mainMemo = memos[MAIN_MEMO_KEY];
   const sumRecords = (roles) => {
     const total = { w: 0, l: 0 };
     for (const role of roles)
@@ -297,9 +297,8 @@ export default function LolPick() {
         </button>
       </div>
       {mainMemoOpen && (
-        <MemoDialog
-          title="メモ"
-          memos={mainMemos}
+        <MainMemoDialog
+          value={mainMemo}
           onChange={(next) =>
             setMemos((m) => ({ ...m, [MAIN_MEMO_KEY]: next }))
           }
@@ -516,7 +515,7 @@ function countUnresolved(memos) {
 }
 
 // セクション分けしたメモのポップアップ。アーカイブしたメモは切り替えで表示する
-function MemoDialog({ name, title, memos, onChange, onClose }) {
+function MemoDialog({ name, title, header, memos, onChange, onClose }) {
   const sections = normalizeMemos(memos);
   // 追加した行にフォーカスを移す
   const [focusId, setFocusId] = useState(null);
@@ -611,6 +610,7 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
             </>
           )}
         </h2>
+        {header}
         <p style={{ color: "#999", fontSize: 13, margin: "0 0 12px" }}>
           Enter で下にメモを追加、Shift+Enter で改行。
         </p>
@@ -735,6 +735,111 @@ function MemoDialog({ name, title, memos, onChange, onClose }) {
   );
 }
 
+// メインメモ: { tabs: [{ id, name, memos }], currentTab }
+// 旧形式 (セクションの配列) は1つ目のタブに入れる
+function normalizeMainMemo(value) {
+  if (value && Array.isArray(value.tabs) && value.tabs.length) return value;
+  return {
+    tabs: [
+      { id: "default", name: "メモ", memos: Array.isArray(value) ? value : [] },
+    ],
+    currentTab: "default",
+  };
+}
+
+function MainMemoDialog({ value, onChange, onClose }) {
+  const { tabs, currentTab } = normalizeMainMemo(value);
+  const ti = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === currentTab)
+  );
+  const tab = tabs[ti];
+  const set = (nextTabs, cur = tab.id) =>
+    onChange({ tabs: nextTabs, currentTab: cur });
+
+  const addTab = () => {
+    const name = prompt("タブ名", `タブ${tabs.length + 1}`)?.trim();
+    if (!name) return;
+    const t = { id: genId(), name, memos: [] };
+    set([...tabs.slice(0, ti + 1), t, ...tabs.slice(ti + 1)], t.id);
+  };
+  const renameTab = () => {
+    const name = prompt("タブ名", tab.name)?.trim();
+    if (!name) return;
+    set(tabs.map((t, i) => (i === ti ? { ...t, name } : t)));
+  };
+  const moveTab = (d) => {
+    const j = ti + d;
+    if (j < 0 || j >= tabs.length) return;
+    const next = [...tabs];
+    [next[ti], next[j]] = [next[j], next[ti]];
+    set(next);
+  };
+  const deleteTab = () => {
+    if (tabs.length === 1) return;
+    if (
+      normalizeMemos(tab.memos).length &&
+      !confirm(`タブ「${tab.name}」を削除しますか？`)
+    )
+      return;
+    const next = tabs.filter((_, i) => i !== ti);
+    set(next, next[Math.min(ti, next.length - 1)].id);
+  };
+
+  return (
+    <MemoDialog
+      title="メモ"
+      header={
+        <div className="tab-bar">
+          {tabs.map((t, i) => (
+            <div key={t.id} className={`tab${i === ti ? " active" : ""}`}>
+              <button
+                className="tab-name"
+                title={i === ti ? "ダブルクリックで名前変更" : undefined}
+                onClick={() => set(tabs, t.id)}
+                onDoubleClick={i === ti ? renameTab : undefined}
+              >
+                {t.name}
+              </button>
+              {i === ti && (
+                <MenuButton
+                  items={[
+                    { label: "✎ 名前変更", onClick: renameTab },
+                    {
+                      label: "← 左へ移動",
+                      onClick: () => moveTab(-1),
+                      disabled: ti === 0,
+                    },
+                    {
+                      label: "→ 右へ移動",
+                      onClick: () => moveTab(1),
+                      disabled: ti === tabs.length - 1,
+                    },
+                    {
+                      label: "× 削除",
+                      onClick: deleteTab,
+                      disabled: tabs.length === 1,
+                      danger: true,
+                    },
+                  ]}
+                />
+              )}
+            </div>
+          ))}
+          <button className="tab-add" title="タブを追加" onClick={addTab}>
+            ＋
+          </button>
+        </div>
+      }
+      memos={tab.memos}
+      onChange={(m) =>
+        set(tabs.map((t, i) => (i === ti ? { ...t, memos: m } : t)))
+      }
+      onClose={onClose}
+    />
+  );
+}
+
 // 行ごとの操作ボタン (上下移動 / 上下に追加 / アーカイブ / 削除)
 function RowActions({
   label,
@@ -748,6 +853,23 @@ function RowActions({
   archived,
   onArchive,
 }) {
+  const items = [
+    { label: "↑ 上へ移動", onClick: onUp, disabled: upDisabled },
+    { label: "↓ 下へ移動", onClick: onDown, disabled: downDisabled },
+    { label: `＋ 上に${label}を追加`, onClick: onAddAbove },
+    { label: `＋ 下に${label}を追加`, onClick: onAddBelow },
+  ];
+  if (onArchive)
+    items.push({
+      label: archived ? "↩ アーカイブから戻す" : "□ アーカイブ",
+      onClick: onArchive,
+    });
+  items.push({ label: "× 削除", onClick: onDelete, danger: true });
+  return <MenuButton items={items} />;
+}
+
+// 「⋯」ボタンとそのメニュー。items: [{ label, onClick, disabled, danger }]
+function MenuButton({ items }) {
   // メニューの表示位置 (ダイアログのスクロールで切れないよう fixed 配置)
   const [pos, setPos] = useState(null);
   const ref = useRef(null);
@@ -774,14 +896,14 @@ function RowActions({
   const toggle = (e) => {
     if (pos) return setPos(null);
     const r = e.currentTarget.getBoundingClientRect();
-    const menuH = (onArchive ? 6 : 5) * 31 + 10;
+    const menuH = items.length * 31 + 10;
     const top =
       r.bottom + 4 + menuH > window.innerHeight ? r.top - 4 - menuH : r.bottom + 4;
-    setPos({ top: Math.max(4, top), right: window.innerWidth - r.right });
-  };
-  const run = (f) => () => {
-    setPos(null);
-    f();
+    setPos({
+      top: Math.max(4, top),
+      // 左端のボタンでもメニューが画面外に出ないようにする
+      right: Math.min(window.innerWidth - r.right, window.innerWidth - 184),
+    });
   };
 
   return (
@@ -795,22 +917,19 @@ function RowActions({
       </button>
       {pos && (
         <div className="row-menu" style={{ top: pos.top, right: pos.right }}>
-          <button disabled={upDisabled} onClick={run(onUp)}>
-            ↑ 上へ移動
-          </button>
-          <button disabled={downDisabled} onClick={run(onDown)}>
-            ↓ 下へ移動
-          </button>
-          <button onClick={run(onAddAbove)}>＋ 上に{label}を追加</button>
-          <button onClick={run(onAddBelow)}>＋ 下に{label}を追加</button>
-          {onArchive && (
-            <button onClick={run(onArchive)}>
-              {archived ? "↩ アーカイブから戻す" : "□ アーカイブ"}
+          {items.map((it) => (
+            <button
+              key={it.label}
+              className={it.danger ? "danger" : ""}
+              disabled={it.disabled}
+              onClick={() => {
+                setPos(null);
+                it.onClick();
+              }}
+            >
+              {it.label}
             </button>
-          )}
-          <button className="danger" onClick={run(onDelete)}>
-            × 削除
-          </button>
+          ))}
         </div>
       )}
     </span>
@@ -1109,6 +1228,46 @@ function GlobalStyles() {
       .more-button.open {
         color: #e6e6e6;
         border-color: #3a3a3a;
+      }
+      .tab-bar {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin: 4px 0 10px;
+        overflow-x: auto;
+        border-bottom: 1px solid #2c2c2c;
+      }
+      .tab {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        margin-bottom: -1px;
+        border-bottom: 2px solid transparent;
+      }
+      .tab.active {
+        border-bottom-color: #7aa2f7;
+      }
+      .tab-name,
+      .tab-add {
+        padding: 6px 10px;
+        font-size: 14px;
+        color: #999;
+        background: transparent;
+        border: none;
+        white-space: nowrap;
+      }
+      .tab.active .tab-name {
+        color: #e6e6e6;
+      }
+      .tab-name:hover,
+      .tab-add:hover {
+        background: transparent;
+        color: #e6e6e6;
+      }
+      .tab .more-button {
+        width: 24px;
+        height: 24px;
+        font-size: 14px;
       }
       .row-menu {
         position: fixed;
