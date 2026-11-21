@@ -510,7 +510,7 @@ function normalizeMemos(memos) {
   ];
 }
 
-// 緊急セクションにあるアーカイブされていないメモの数
+// 重要セクションにあるアーカイブされていないメモの数
 // (互換のため旧フィールド名 resolved をアーカイブ扱いにしている)
 function countUrgent(memos) {
   return normalizeMemos(memos).reduce(
@@ -629,7 +629,7 @@ function MemoDialog({ name, title, header, memos, onChange, onClose }) {
               className={`memo-section${s.urgent ? " urgent" : ""}`}
             >
               <div className="memo-row">
-                {s.urgent && <span className="urgent-badge">緊急</span>}
+                {s.urgent && <span className="urgent-badge">重要</span>}
                 <input
                   className="memo-title"
                   placeholder="セクション名"
@@ -858,7 +858,7 @@ function MainMemoDialog({ value, onChange, onClose }) {
   );
 }
 
-// 行ごとの操作ボタン (上下移動 / 上下に追加 / 緊急 / アーカイブ / 削除)
+// 行ごとの操作ボタン (上下移動 / 上下に追加 / 重要 / アーカイブ / 削除)
 function RowActions({
   label,
   upDisabled,
@@ -881,7 +881,7 @@ function RowActions({
   ];
   if (onToggleUrgent)
     items.push({
-      label: urgent ? "! 緊急を解除" : "! 緊急にする",
+      label: urgent ? "! 重要を解除" : "! 重要にする",
       onClick: onToggleUrgent,
     });
   if (onArchive)
