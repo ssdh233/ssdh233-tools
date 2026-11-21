@@ -289,7 +289,11 @@ export default function LolPick() {
         <button onClick={renameProject}>名前変更</button>
         <button onClick={deleteProject}>削除</button>
         <button
-          className="memo-button main"
+          className={`memo-button main${
+            normalizeMainMemo(mainMemo).tabs.some((t) => countUrgent(t.memos))
+              ? " has-memo"
+              : ""
+          }`}
           style={{ marginLeft: "auto" }}
           onClick={() => setMainMemoOpen(true)}
         >
@@ -430,7 +434,7 @@ function Row({
 }) {
   const [open, setOpen] = useState(false);
   const size = big ? 48 : 32;
-  const unresolved = countUnresolved(memos);
+  const unresolved = countUrgent(memos);
   return (
     <div
       className={`champ-row${selected ? " selected" : ""}`}
@@ -506,10 +510,11 @@ function normalizeMemos(memos) {
   ];
 }
 
-// アーカイブされていないメモの数 (互換のため旧フィールド名 resolved をアーカイブ扱いにしている)
-function countUnresolved(memos) {
+// 緊急セクションにあるアーカイブされていないメモの数
+// (互換のため旧フィールド名 resolved をアーカイブ扱いにしている)
+function countUrgent(memos) {
   return normalizeMemos(memos).reduce(
-    (n, s) => n + s.items.filter((m) => !m.resolved).length,
+    (n, s) => n + (s.urgent ? s.items.filter((m) => !m.resolved).length : 0),
     0
   );
 }
@@ -619,8 +624,12 @@ function MemoDialog({ name, title, header, memos, onChange, onClose }) {
             <p style={{ color: "#666", fontSize: 14 }}>メモはまだありません。</p>
           )}
           {sections.map((s, si) => (
-            <section key={s.id} className="memo-section">
+            <section
+              key={s.id}
+              className={`memo-section${s.urgent ? " urgent" : ""}`}
+            >
               <div className="memo-row">
+                {s.urgent && <span className="urgent-badge">緊急</span>}
                 <input
                   className="memo-title"
                   placeholder="セクション名"
@@ -645,6 +654,10 @@ function MemoDialog({ name, title, header, memos, onChange, onClose }) {
                   onAddAbove={() => insertSection(si)}
                   onAddBelow={() => insertSection(si + 1)}
                   onDelete={() => removeSection(si)}
+                  urgent={!!s.urgent}
+                  onToggleUrgent={() =>
+                    mapSection(si, (x) => ({ ...x, urgent: !x.urgent }))
+                  }
                 />
               </div>
               <ul className="memo-list">
@@ -792,7 +805,12 @@ function MainMemoDialog({ value, onChange, onClose }) {
       header={
         <div className="tab-bar">
           {tabs.map((t, i) => (
-            <div key={t.id} className={`tab${i === ti ? " active" : ""}`}>
+            <div
+              key={t.id}
+              className={`tab${i === ti ? " active" : ""}${
+                countUrgent(t.memos) ? " urgent" : ""
+              }`}
+            >
               <button
                 className="tab-name"
                 title={i === ti ? "ダブルクリックで名前変更" : undefined}
@@ -840,7 +858,7 @@ function MainMemoDialog({ value, onChange, onClose }) {
   );
 }
 
-// 行ごとの操作ボタン (上下移動 / 上下に追加 / アーカイブ / 削除)
+// 行ごとの操作ボタン (上下移動 / 上下に追加 / 緊急 / アーカイブ / 削除)
 function RowActions({
   label,
   upDisabled,
@@ -852,6 +870,8 @@ function RowActions({
   onDelete,
   archived,
   onArchive,
+  urgent,
+  onToggleUrgent,
 }) {
   const items = [
     { label: "↑ 上へ移動", onClick: onUp, disabled: upDisabled },
@@ -859,6 +879,11 @@ function RowActions({
     { label: `＋ 上に${label}を追加`, onClick: onAddAbove },
     { label: `＋ 下に${label}を追加`, onClick: onAddBelow },
   ];
+  if (onToggleUrgent)
+    items.push({
+      label: urgent ? "! 緊急を解除" : "! 緊急にする",
+      onClick: onToggleUrgent,
+    });
   if (onArchive)
     items.push({
       label: archived ? "↩ アーカイブから戻す" : "□ アーカイブ",
@@ -1206,6 +1231,22 @@ function GlobalStyles() {
         padding: 4px 6px;
         background: transparent;
         border-color: transparent;
+      }
+      .urgent-badge {
+        flex-shrink: 0;
+        margin-top: 5px;
+        padding: 1px 6px;
+        font-size: 11px;
+        font-weight: bold;
+        color: #e06c75;
+        border: 1px solid #6b2f35;
+        border-radius: 4px;
+      }
+      .memo-section.urgent .memo-title {
+        color: #e06c75;
+      }
+      .tab.urgent .tab-name {
+        color: #e06c75;
       }
       .memo-title:hover,
       .memo-title:focus {
