@@ -632,6 +632,7 @@ function MemoDialog({ name, title, header, memos, onChange, onClose }) {
                 {s.urgent && <span className="urgent-badge">重要</span>}
                 <input
                   className="memo-title"
+                  data-memo-id={s.id}
                   placeholder="セクション名"
                   autoFocus={focusId === s.id}
                   value={s.title}
@@ -686,8 +687,19 @@ function MemoDialog({ name, title, header, memos, onChange, onClose }) {
                           ) {
                             e.preventDefault();
                             insertItem(si, ii + 1);
+                          } else if (
+                            e.key === "Backspace" &&
+                            m.text === "" &&
+                            !e.nativeEvent.isComposing
+                          ) {
+                            // 空のメモで Backspace → 削除して直前の行の末尾へ
+                            e.preventDefault();
+                            const prev = vi > 0 ? visible[vi - 1].id : s.id;
+                            removeItem(si, m.id);
+                            focusEnd(e.currentTarget.closest(".dialog"), prev);
                           }
                         }}
+                        data-memo-id={m.id}
                       />
                       <RowActions
                         label="メモ"
@@ -959,6 +971,16 @@ function MenuButton({ items }) {
       )}
     </span>
   );
+}
+
+// data-memo-id の入力欄にフォーカスしてカーソルを末尾に置く (再描画後に実行)
+function focusEnd(root, id) {
+  requestAnimationFrame(() => {
+    const el = root?.querySelector(`[data-memo-id="${id}"]`);
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
 }
 
 // 内容に合わせて高さが伸びる textarea
