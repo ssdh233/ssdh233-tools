@@ -133,7 +133,8 @@ const newProject = (name, records = {}, picked = null) => ({
 export default function LolPick() {
   // projects: [{ id, name, records, picked, daily, selected }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
-  // daily: { "2026-11-16": { w: 2, l: 1 }, ... } (日ごとの合計)
+  // daily: { "2026-11-16": { w: 2, l: 1, champs: { "mid:Sylas": { w, l } } }, ... }
+  //   (日ごとの合計とチャンピオン別。champs は履歴機能より前の日にはない)
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, title, items: [{ id, text, resolved }] }] } (プロジェクト共通)
@@ -144,6 +145,7 @@ export default function LolPick() {
   const [today, setToday] = useState(dayKey);
   // 対面の敵チャンピオン (入力文字列)
   const [enemy, setEnemy] = useState({ mid: "", jg: "" });
+  const [historyOpen, setHistoryOpen] = useState(false);
   // 対面勝率データ。更新中も今のデータで表示を続ける
   const [counters, setCounters] = useState(BUNDLED_COUNTERS);
   const [countersStatus, setCountersStatus] = useState(null);
@@ -279,11 +281,21 @@ export default function LolPick() {
       const day = dayKey();
       const daily = p.daily || {};
       const d = daily[day] || { w: 0, l: 0 };
+      const delta = next - cur[field];
+      const champs = d.champs || {};
+      const c = champs[key(role, name)] || { w: 0, l: 0 };
       return {
         records: { ...r, [key(role, name)]: { ...cur, [field]: next } },
         daily: {
           ...daily,
-          [day]: { ...d, [field]: Math.max(0, d[field] + next - cur[field]) },
+          [day]: {
+            ...d,
+            [field]: Math.max(0, d[field] + delta),
+            champs: {
+              ...champs,
+              [key(role, name)]: { ...c, [field]: Math.max(0, c[field] + delta) },
+            },
+          },
         },
       };
     });
@@ -408,7 +420,21 @@ export default function LolPick() {
           <span className="label">合計</span>
           <WinLoss record={sumRecords(Object.keys(POOL))} />
         </span>
+        <button
+          className="memo-button main"
+          style={{ marginLeft: "auto" }}
+          onClick={() => setHistoryOpen(true)}
+        >
+          履歴
+        </button>
       </div>
+      {historyOpen && (
+        <HistoryDialog
+          daily={project.daily || {}}
+          today={today}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
 
       <div className="card enemy-card">
         {Object.keys(POOL).map((role) => {
@@ -557,6 +583,74 @@ export default function LolPick() {
       </button>
 
     </main>
+  );
+}
+
+// 日ごとの勝敗履歴 (新しい日が上)。チャンピオン別の内訳も出す
+function HistoryDialog({ daily, today, onClose }) {
+  const days = Object.keys(daily)
+    .filter((d) => daily[d].w + daily[d].l > 0)
+    .sort()
+    .reverse();
+  const weekday = (d) =>
+    "日月火水木金土"[new Date(`${d}T00:00:00`).getDay()];
+
+  return (
+    <div
+      className="overlay"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="dialog">
+        <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>履歴</h2>
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {days.length === 0 && (
+            <p style={{ color: "#666", fontSize: 14 }}>まだ記録がありません。</p>
+          )}
+          {days.map((d) => {
+            const champs = Object.entries(daily[d].champs || {})
+              .filter(([, r]) => r.w + r.l > 0)
+              .sort(([, a], [, b]) => b.w + b.l - (a.w + a.l) || b.w - a.w);
+            return (
+              <section key={d} className="history-day">
+                <div className="history-head">
+                  <span>
+                    {d.slice(5).replace("-", "/")}（{weekday(d)}）
+                    {d === today && <span className="label"> 本日</span>}
+                  </span>
+                  <WinLoss record={daily[d]} />
+                </div>
+                {champs.map(([k, r]) => {
+                  const [role, name] = k.split(":");
+                  return (
+                    <div key={k} className="history-champ">
+                      <img
+                        src={iconUrl(name)}
+                        alt=""
+                        width={20}
+                        height={20}
+                        style={{ borderRadius: 4 }}
+                      />
+                      <span style={{ flex: 1 }}>
+                        {name}{" "}
+                        <span className="label">{ROLE_LABEL[role]}</span>
+                      </span>
+                      <WinLoss record={r} />
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}
+        >
+          <button className="primary" onClick={onClose}>
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1426,6 +1520,26 @@ function GlobalStyles() {
         flex-wrap: wrap;
         gap: 8px 16px;
         margin-bottom: 16px;
+      }
+      .history-day + .history-day {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #2c2c2c;
+      }
+      .history-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      .history-champ {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 2px 0 2px 8px;
+        font-size: 13px;
       }
       .counters-info {
         display: flex;
