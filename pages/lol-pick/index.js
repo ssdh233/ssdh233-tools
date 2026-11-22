@@ -1,30 +1,87 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { POOL, championId, OPGG_POSITION } from "../../lib/lol-pick/pool.mjs";
-// OP.GG の対面勝率 (node scripts/fetch-lol-counters.mjs で更新)
-import COUNTERS from "../../lib/lol-pick/counters.json";
+// OP.GG の対面勝率の初期データ (node scripts/fetch-lol-counters.mjs で更新)。
+// ページの「データ更新」で取り直したものは localStorage に保存して優先する
+import BUNDLED_COUNTERS from "../../lib/lol-pick/counters.json";
+const COUNTERS_STORAGE_KEY = "lol-pick-counters";
 
 // 入力された敵チャンピオン名 (日本語 / 英語) を OP.GG の key に変換する
 const normalizeName = (s) => s.toLowerCase().replace(/[\s'.・]/g, "");
-const CHAMPION_LOOKUP = new Map(
-  Object.entries(COUNTERS.champions).flatMap(([k, c]) => [
-    [normalizeName(k), k],
-    [normalizeName(c.en), k],
-    [normalizeName(c.ja), k],
-    [normalizeName(championLabel(c)), k],
-  ])
-);
 function championLabel(c) {
   return `${c.ja} (${c.en})`;
 }
-function resolveChampion(input) {
+function buildLookup(champions) {
+  return new Map(
+    Object.entries(champions).flatMap(([k, c]) => [
+      [normalizeName(k), k],
+      [normalizeName(c.en), k],
+      [normalizeName(c.ja), k],
+      [normalizeName(championLabel(c)), k],
+    ])
+  );
+}
+function resolveChampion(lookup, input) {
   const n = normalizeName(input || "");
   if (!n) return null;
-  if (CHAMPION_LOOKUP.has(n)) return CHAMPION_LOOKUP.get(n);
+  if (lookup.has(n)) return lookup.get(n);
   // 前方一致が1つだけならそれにする
   const hits = new Set(
-    [...CHAMPION_LOOKUP].filter(([k]) => k.startsWith(n)).map(([, v]) => v)
+    [...lookup].filter(([k]) => k.startsWith(n)).map(([, v]) => v)
   );
   return hits.size === 1 ? [...hits][0] : null;
+}
+
+// POOL の全チャンピオンを /api/lol-counters 経由で1体ずつ取り直す。
+// 失敗したチャンピオンは今のデータを残す
+async function refreshCounters(current, onProgress) {
+  const targets = Object.entries(POOL).flatMap(([role, names]) =>
+    names.map((name) => [role, name])
+  );
+  let en = {};
+  try {
+    const [version] = await (
+      await fetch("https://ddragon.leagueoflegends.com/api/versions.json")
+    ).json();
+    const { data } = await (
+      await fetch(
+        `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`
+      )
+    ).json();
+    en = Object.fromEntries(
+      Object.values(data).map((c) => [c.id.toLowerCase(), c.name])
+    );
+  } catch (e) {}
+
+  const champions = { ...current.champions };
+  const matchups = { ...current.matchups };
+  let patch = "";
+  let failed = 0;
+  for (const [i, [role, name]] of targets.entries()) {
+    onProgress({ done: i, total: targets.length, failed });
+    try {
+      const q = new URLSearchParams({ role, name, tier: current.tier });
+      const res = await fetch(`/api/lol-counters?${q}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      patch ||= data.patch;
+      matchups[key(role, name)] = data.matchups;
+      for (const [k, ja] of Object.entries(data.names))
+        champions[k] = { en: en[k] || champions[k]?.en || k, ja };
+    } catch (e) {
+      failed++;
+    }
+  }
+  return {
+    failed,
+    total: targets.length,
+    counters: {
+      ...current,
+      patch: patch || current.patch,
+      fetchedAt: new Date().toISOString(),
+      champions,
+      matchups,
+    },
+  };
 }
 
 // アイコン画像 (Riot Data Dragon)
@@ -87,6 +144,37 @@ export default function LolPick() {
   const [today, setToday] = useState(dayKey);
   // 対面の敵チャンピオン (入力文字列)
   const [enemy, setEnemy] = useState({ mid: "", jg: "" });
+  // 対面勝率データ。更新中も今のデータで表示を続ける
+  const [counters, setCounters] = useState(BUNDLED_COUNTERS);
+  const [countersStatus, setCountersStatus] = useState(null);
+  const updatingRef = useRef(false);
+  const lookup = useMemo(() => buildLookup(counters.champions), [counters]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COUNTERS_STORAGE_KEY));
+      if (saved?.matchups && saved.fetchedAt > BUNDLED_COUNTERS.fetchedAt)
+        setCounters(saved);
+    } catch (e) {}
+  }, []);
+  const updateCounters = async () => {
+    if (updatingRef.current) return;
+    updatingRef.current = true;
+    try {
+      const { counters: next, failed, total } = await refreshCounters(
+        counters,
+        (p) => setCountersStatus({ ...p, running: true })
+      );
+      if (failed < total) {
+        setCounters(next);
+        try {
+          localStorage.setItem(COUNTERS_STORAGE_KEY, JSON.stringify(next));
+        } catch (e) {}
+      }
+      setCountersStatus({ running: false, failed, total });
+    } finally {
+      updatingRef.current = false;
+    }
+  };
   useEffect(() => {
     const timer = setInterval(() => setToday(dayKey()), 60 * 1000);
     return () => clearInterval(timer);
@@ -244,10 +332,10 @@ export default function LolPick() {
 
   // 敵チャンピオンに対する勝率 (OP.GG)。敵が未入力なら null
   const getMatchup = (role, name) => {
-    const k = resolveChampion(enemy[role]);
+    const k = resolveChampion(lookup, enemy[role]);
     if (!k) return null;
-    const [play, win] = COUNTERS.matchups[key(role, name)]?.[k] || [0, 0];
-    return { enemy: COUNTERS.champions[k], play, win };
+    const [play, win] = counters.matchups[key(role, name)]?.[k] || [0, 0];
+    return { enemy: counters.champions[k], play, win };
   };
 
   if (!project) return null;
@@ -324,7 +412,7 @@ export default function LolPick() {
 
       <div className="card enemy-card">
         {Object.keys(POOL).map((role) => {
-          const k = resolveChampion(enemy[role]);
+          const k = resolveChampion(lookup, enemy[role]);
           return (
             <label key={role} className="enemy-field">
               <span className="label">対面 {ROLE_LABEL[role]}</span>
@@ -354,12 +442,40 @@ export default function LolPick() {
           );
         })}
         <datalist id="enemy-champions">
-          {Object.values(COUNTERS.champions).map((c) => (
+          {Object.values(counters.champions).map((c) => (
             <option key={c.en} value={championLabel(c)} />
           ))}
         </datalist>
-        <div className="label" style={{ fontSize: 11, width: "100%" }}>
-          OP.GG {COUNTERS.patch} / {COUNTERS.tier} / {COUNTERS.fetchedAt.slice(0, 10)}
+        <div className="counters-info label">
+          <span>
+            OP.GG {counters.patch} / {counters.tier} /{" "}
+            {new Date(counters.fetchedAt).toLocaleString("ja-JP", {
+              month: "numeric",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </span>
+          {countersStatus?.running ? (
+            <span>
+              更新中… {countersStatus.done}/{countersStatus.total}
+            </span>
+          ) : (
+            <>
+              {countersStatus && (
+                <span className={countersStatus.failed ? "loss" : ""}>
+                  {countersStatus.failed === countersStatus.total
+                    ? "更新失敗"
+                    : countersStatus.failed
+                    ? `更新完了 (${countersStatus.failed}件失敗)`
+                    : "更新完了"}
+                </span>
+              )}
+              <button className="link-button" onClick={updateCounters}>
+                データ更新
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1310,6 +1426,20 @@ function GlobalStyles() {
         flex-wrap: wrap;
         gap: 8px 16px;
         margin-bottom: 16px;
+      }
+      .counters-info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 12px;
+        width: 100%;
+        margin-right: 0;
+        font-size: 11px;
+      }
+      .counters-info .link-button {
+        padding: 0;
+        font-size: 11px;
+        color: #7aa2f7;
       }
       .enemy-field {
         display: flex;
