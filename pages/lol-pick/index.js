@@ -133,8 +133,9 @@ const newProject = (name, records = {}, picked = null) => ({
 export default function LolPick() {
   // projects: [{ id, name, records, picked, daily, selected }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
-  // daily: { "2026-11-16": { w: 2, l: 1, champs: { "mid:Sylas": { w, l } } }, ... }
-  //   (日ごとの合計とチャンピオン別。champs は履歴機能より前の日にはない)
+  // daily: { "2026-11-16": { w: 2, l: 1, champs: { "mid:Sylas": { w, l } },
+  //   games: [{ t: 時刻(ms), champ: "mid:Sylas", r: "w" | "l" }] }, ... }
+  //   (日ごとの合計・チャンピオン別・試合順。champs / games は導入前の日にはない)
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, title, items: [{ id, text, resolved }] }] } (プロジェクト共通)
@@ -284,6 +285,16 @@ export default function LolPick() {
       const delta = next - cur[field];
       const champs = d.champs || {};
       const c = champs[key(role, name)] || { w: 0, l: 0 };
+      // 1試合ずつの記録。-1 のときは同じチャンピオン・結果の最後の1件を消す
+      let gameLog = d.games || [];
+      if (delta > 0)
+        gameLog = [...gameLog, { t: Date.now(), champ: key(role, name), r: field }];
+      else {
+        const i = gameLog.findLastIndex(
+          (g) => g.champ === key(role, name) && g.r === field
+        );
+        if (i >= 0) gameLog = gameLog.filter((_, j) => j !== i);
+      }
       return {
         records: { ...r, [key(role, name)]: { ...cur, [field]: next } },
         daily: {
@@ -295,6 +306,7 @@ export default function LolPick() {
               ...champs,
               [key(role, name)]: { ...c, [field]: Math.max(0, c[field] + delta) },
             },
+            games: gameLog,
           },
         },
       };
@@ -638,6 +650,34 @@ function HistoryDialog({ daily, today, onClose }) {
                     </div>
                   );
                 })}
+                {daily[d].games?.length > 0 && (
+                  <ol className="history-games">
+                    {daily[d].games.map((g, i) => {
+                      const [role, name] = g.champ.split(":");
+                      const time = new Date(g.t).toLocaleTimeString("ja-JP", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
+                      return (
+                        <li key={i} className={g.r === "w" ? "game-win" : "game-loss"}>
+                          <span className="label">{time}</span>
+                          <img
+                            src={iconUrl(name)}
+                            alt=""
+                            width={16}
+                            height={16}
+                            style={{ borderRadius: 3 }}
+                          />
+                          <span style={{ flex: 1 }}>
+                            {name}{" "}
+                            <span className="label">{ROLE_LABEL[role]}</span>
+                          </span>
+                          <b>{g.r === "w" ? "勝" : "負"}</b>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
               </section>
             );
           })}
@@ -1540,6 +1580,28 @@ function GlobalStyles() {
         gap: 8px;
         padding: 2px 0 2px 8px;
         font-size: 13px;
+      }
+      .history-games {
+        list-style: none;
+        margin: 6px 0 0 8px;
+        padding: 6px 0 0 8px;
+        border-left: 2px solid #2c2c2c;
+        font-size: 12px;
+      }
+      .history-games li {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 1px 0;
+      }
+      .history-games li .label {
+        margin-right: 0;
+      }
+      .history-games li.game-win b {
+        color: #7aa2f7;
+      }
+      .history-games li.game-loss b {
+        color: #e06c75;
       }
       .counters-info {
         display: flex;
