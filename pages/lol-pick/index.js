@@ -600,6 +600,14 @@ function HistoryDialog({ daily, today, onClose }) {
     .reverse();
   const weekday = (d) =>
     "日月火水木金土"[new Date(`${d}T00:00:00`).getDay()];
+  // 日付の行をクリックで開閉。今日だけ最初から開いておく
+  const [openDays, setOpenDays] = useState(() => new Set([today]));
+  const toggleDay = (d) =>
+    setOpenDays((s) => {
+      const next = new Set(s);
+      next.has(d) ? next.delete(d) : next.add(d);
+      return next;
+    });
 
   return (
     <div
@@ -615,14 +623,21 @@ function HistoryDialog({ daily, today, onClose }) {
           {days.map((d) => {
             return (
               <section key={d} className="history-day">
-                <div className="history-head">
+                <button
+                  className="history-head"
+                  aria-expanded={openDays.has(d)}
+                  onClick={() => toggleDay(d)}
+                >
                   <span>
+                    <span className="history-caret">
+                      {openDays.has(d) ? "▾" : "▸"}
+                    </span>
                     {d.slice(5).replace("-", "/")}（{weekday(d)}）
                     {d === today && <span className="label"> 本日</span>}
                   </span>
                   <WinLoss record={daily[d]} />
-                </div>
-                {daily[d].games?.length > 0 && (
+                </button>
+                {openDays.has(d) && daily[d].games?.length > 0 && (
                   <ol className="history-games">
                     {[...daily[d].games].reverse().map((g, i) => {
                       const [role, name] = g.champ.split(":");
@@ -1543,13 +1558,25 @@ function GlobalStyles() {
         justify-content: space-between;
         align-items: baseline;
         gap: 8px;
+        width: 100%;
+        padding: 4px 6px;
         font-size: 15px;
-        margin-bottom: 4px;
+        text-align: left;
+        background: transparent;
+        border-color: transparent;
+      }
+      .history-head:hover {
+        background: #222;
+      }
+      .history-caret {
+        display: inline-block;
+        width: 1em;
+        color: #777;
       }
       .history-games {
         list-style: none;
-        margin: 0;
-        padding: 0;
+        margin: 4px 0 0;
+        padding: 0 0 0 1.3em;
         font-size: 13px;
       }
       .history-games li {
