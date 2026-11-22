@@ -1,58 +1,40 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { POOL, championId, OPGG_POSITION } from "../../lib/lol-pick/pool.mjs";
+// OP.GG の対面勝率 (node scripts/fetch-lol-counters.mjs で更新)
+import COUNTERS from "../../lib/lol-pick/counters.json";
 
-// 自分のチャンピオンプール + Worlds 2026 Main Event でよく使われたもの
-// (gol.gg, 2026-11-19 時点: mid 3回以上, jungle 5回以上)
-const POOL = {
-  mid: [
-    "Orianna",
-    "Viktor",
-    "Cassiopeia",
-    "Akali",
-    "Locke",
-    "Taliyah",
-    "Galio",
-    "LeBlanc",
-    "Yone",
-    "Twisted Fate",
-    "Syndra",
-    "Annie",
-    "Ryze",
-    // "Ahri",
-    "Sylas",
-    "Aurora",
-  ],
-  jg: [
-    "Naafiri",
-    "Pantheon",
-    "Jarvan IV",
-    "Qiyana",
-    "Wukong",
-    "Lee Sin",
-    // "Nocturne",
-    // "Vi",
-    "Trundle",
-    "Xin Zhao",
-  ],
-};
+// 入力された敵チャンピオン名 (日本語 / 英語) を OP.GG の key に変換する
+const normalizeName = (s) => s.toLowerCase().replace(/[\s'.・]/g, "");
+const CHAMPION_LOOKUP = new Map(
+  Object.entries(COUNTERS.champions).flatMap(([k, c]) => [
+    [normalizeName(k), k],
+    [normalizeName(c.en), k],
+    [normalizeName(c.ja), k],
+    [normalizeName(championLabel(c)), k],
+  ])
+);
+function championLabel(c) {
+  return `${c.ja} (${c.en})`;
+}
+function resolveChampion(input) {
+  const n = normalizeName(input || "");
+  if (!n) return null;
+  if (CHAMPION_LOOKUP.has(n)) return CHAMPION_LOOKUP.get(n);
+  // 前方一致が1つだけならそれにする
+  const hits = new Set(
+    [...CHAMPION_LOOKUP].filter(([k]) => k.startsWith(n)).map(([, v]) => v)
+  );
+  return hits.size === 1 ? [...hits][0] : null;
+}
 
 // アイコン画像 (Riot Data Dragon)
 const DDRAGON_VERSION = "16.22.1";
-const ICON_ID = {
-  "Lee Sin": "LeeSin",
-  "Jarvan IV": "JarvanIV",
-  LeBlanc: "Leblanc",
-  Wukong: "MonkeyKing",
-  "Twisted Fate": "TwistedFate",
-  "Xin Zhao": "XinZhao",
-};
-const championId = (name) => ICON_ID[name] || name;
 const iconUrl = (name) =>
   `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/img/champion/${championId(
     name
   )}.png`;
 
 // OP.GG のビルドページ
-const OPGG_POSITION = { mid: "mid", jg: "jungle" };
 const opggUrl = (role, name) =>
   `https://op.gg/lol/champions/${championId(name).toLowerCase()}/build/${
     OPGG_POSITION[role]
@@ -103,6 +85,8 @@ export default function LolPick() {
   const [loaded, setLoaded] = useState(false);
   // 5時をまたいだら本日の表示を切り替える
   const [today, setToday] = useState(dayKey);
+  // 対面の敵チャンピオン (入力文字列)
+  const [enemy, setEnemy] = useState({ mid: "", jg: "" });
   useEffect(() => {
     const timer = setInterval(() => setToday(dayKey()), 60 * 1000);
     return () => clearInterval(timer);
@@ -258,6 +242,14 @@ export default function LolPick() {
       updateProject({ records: {}, daily: {} });
   };
 
+  // 敵チャンピオンに対する勝率 (OP.GG)。敵が未入力なら null
+  const getMatchup = (role, name) => {
+    const k = resolveChampion(enemy[role]);
+    if (!k) return null;
+    const [play, win] = COUNTERS.matchups[key(role, name)]?.[k] || [0, 0];
+    return { enemy: COUNTERS.champions[k], play, win };
+  };
+
   if (!project) return null;
 
   return (
@@ -330,6 +322,47 @@ export default function LolPick() {
         </span>
       </div>
 
+      <div className="card enemy-card">
+        {Object.keys(POOL).map((role) => {
+          const k = resolveChampion(enemy[role]);
+          return (
+            <label key={role} className="enemy-field">
+              <span className="label">対面 {ROLE_LABEL[role]}</span>
+              <input
+                list="enemy-champions"
+                placeholder="敵チャンピオン"
+                value={enemy[role]}
+                onChange={(e) =>
+                  setEnemy((x) => ({ ...x, [role]: e.target.value }))
+                }
+              />
+              {enemy[role] && (
+                <button
+                  className="link-button"
+                  title="クリア"
+                  onClick={() => setEnemy((x) => ({ ...x, [role]: "" }))}
+                >
+                  ×
+                </button>
+              )}
+              {enemy[role] && !k && (
+                <span className="label" style={{ marginRight: 0 }}>
+                  該当なし
+                </span>
+              )}
+            </label>
+          );
+        })}
+        <datalist id="enemy-champions">
+          {Object.values(COUNTERS.champions).map((c) => (
+            <option key={c.en} value={championLabel(c)} />
+          ))}
+        </datalist>
+        <div className="label" style={{ fontSize: 11, width: "100%" }}>
+          OP.GG {COUNTERS.patch} / {COUNTERS.tier} / {COUNTERS.fetchedAt.slice(0, 10)}
+        </div>
+      </div>
+
       <button
         className="primary"
         onClick={pick}
@@ -360,6 +393,7 @@ export default function LolPick() {
                   onToggleSelect={() => toggleSelect(role, name)}
                   memos={getMemos(role, name)}
                   onMemosChange={(next) => changeMemos(role, name, next)}
+                  matchup={getMatchup(role, name)}
                   big
                 />
               ))}
@@ -396,6 +430,7 @@ export default function LolPick() {
                 onToggleSelect={() => toggleSelect(role, name)}
                 memos={getMemos(role, name)}
                 onMemosChange={(next) => changeMemos(role, name, next)}
+                matchup={getMatchup(role, name)}
               />
             ))}
         </section>
@@ -406,6 +441,20 @@ export default function LolPick() {
       </button>
 
     </main>
+  );
+}
+
+// 対面勝率の表示。試合数が少ないときは薄く表示する
+function Matchup({ enemy, play, win }) {
+  if (!play)
+    return <div className="matchup none">vs {enemy.ja} データなし</div>;
+  const wr = (win / play) * 100;
+  const tone = play < 100 ? "few" : wr >= 52 ? "good" : wr <= 48 ? "bad" : "";
+  return (
+    <div className={`matchup ${tone}`}>
+      vs {enemy.ja} <b>{wr.toFixed(1)}%</b>{" "}
+      <span className="label">({play.toLocaleString()}試合)</span>
+    </div>
   );
 }
 
@@ -430,6 +479,7 @@ function Row({
   onMemosChange,
   selected,
   onToggleSelect,
+  matchup,
   big,
 }) {
   const [open, setOpen] = useState(false);
@@ -465,6 +515,7 @@ function Row({
         <div style={{ fontSize: 12 }}>
           <WinLoss record={record} />
         </div>
+        {matchup && <Matchup {...matchup} />}
       </span>
       <Counter
         label="勝"
@@ -1253,6 +1304,37 @@ function GlobalStyles() {
         padding: 4px 6px;
         background: transparent;
         border-color: transparent;
+      }
+      .enemy-card {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin-bottom: 16px;
+      }
+      .enemy-field {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 1 1 200px;
+      }
+      .enemy-field input {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 8px;
+      }
+      .matchup {
+        font-size: 12px;
+        color: #bbb;
+      }
+      .matchup.good b {
+        color: #9ece6a;
+      }
+      .matchup.bad b {
+        color: #e06c75;
+      }
+      .matchup.few,
+      .matchup.none {
+        color: #666;
       }
       .urgent-badge {
         flex-shrink: 0;
