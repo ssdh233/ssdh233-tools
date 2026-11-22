@@ -133,9 +133,9 @@ const newProject = (name, records = {}, picked = null) => ({
 export default function LolPick() {
   // projects: [{ id, name, records, picked, daily, selected }]
   // records: { "mid:Orianna": { w: 3, l: 1 }, ... }
-  // daily: { "2026-11-16": { w: 2, l: 1, champs: { "mid:Sylas": { w, l } },
+  // daily: { "2026-11-16": { w: 2, l: 1,
   //   games: [{ t: 時刻(ms), champ: "mid:Sylas", r: "w" | "l" }] }, ... }
-  //   (日ごとの合計・チャンピオン別・試合順。champs / games は導入前の日にはない)
+  //   (日ごとの合計と試合ログ。games は導入前の日にはない)
   const [projects, setProjects] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   // memos: { "mid:Orianna": [{ id, title, items: [{ id, text, resolved }] }] } (プロジェクト共通)
@@ -283,8 +283,6 @@ export default function LolPick() {
       const daily = p.daily || {};
       const d = daily[day] || { w: 0, l: 0 };
       const delta = next - cur[field];
-      const champs = d.champs || {};
-      const c = champs[key(role, name)] || { w: 0, l: 0 };
       // 1試合ずつの記録。-1 のときは同じチャンピオン・結果の最後の1件を消す
       let gameLog = d.games || [];
       if (delta > 0)
@@ -302,10 +300,6 @@ export default function LolPick() {
           [day]: {
             ...d,
             [field]: Math.max(0, d[field] + delta),
-            champs: {
-              ...champs,
-              [key(role, name)]: { ...c, [field]: Math.max(0, c[field] + delta) },
-            },
             games: gameLog,
           },
         },
@@ -598,7 +592,7 @@ export default function LolPick() {
   );
 }
 
-// 日ごとの勝敗履歴 (新しい日が上)。チャンピオン別の内訳も出す
+// 日ごとの勝敗履歴 (新しい日が上)。その日の試合を時刻付きで並べる
 function HistoryDialog({ daily, today, onClose }) {
   const days = Object.keys(daily)
     .filter((d) => daily[d].w + daily[d].l > 0)
@@ -619,9 +613,6 @@ function HistoryDialog({ daily, today, onClose }) {
             <p style={{ color: "#666", fontSize: 14 }}>まだ記録がありません。</p>
           )}
           {days.map((d) => {
-            const champs = Object.entries(daily[d].champs || {})
-              .filter(([, r]) => r.w + r.l > 0)
-              .sort(([, a], [, b]) => b.w + b.l - (a.w + a.l) || b.w - a.w);
             return (
               <section key={d} className="history-day">
                 <div className="history-head">
@@ -631,25 +622,6 @@ function HistoryDialog({ daily, today, onClose }) {
                   </span>
                   <WinLoss record={daily[d]} />
                 </div>
-                {champs.map(([k, r]) => {
-                  const [role, name] = k.split(":");
-                  return (
-                    <div key={k} className="history-champ">
-                      <img
-                        src={iconUrl(name)}
-                        alt=""
-                        width={20}
-                        height={20}
-                        style={{ borderRadius: 4 }}
-                      />
-                      <span style={{ flex: 1 }}>
-                        {name}{" "}
-                        <span className="label">{ROLE_LABEL[role]}</span>
-                      </span>
-                      <WinLoss record={r} />
-                    </div>
-                  );
-                })}
                 {daily[d].games?.length > 0 && (
                   <ol className="history-games">
                     {daily[d].games.map((g, i) => {
@@ -1574,19 +1546,11 @@ function GlobalStyles() {
         font-size: 15px;
         margin-bottom: 4px;
       }
-      .history-champ {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 2px 0 2px 8px;
-        font-size: 13px;
-      }
       .history-games {
         list-style: none;
-        margin: 6px 0 0 8px;
-        padding: 6px 0 0 8px;
-        border-left: 2px solid #2c2c2c;
-        font-size: 12px;
+        margin: 0;
+        padding: 0;
+        font-size: 13px;
       }
       .history-games li {
         display: flex;
