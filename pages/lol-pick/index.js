@@ -592,7 +592,7 @@ export default function LolPick() {
   );
 }
 
-// 日ごとの勝敗履歴 (新しい日が上)。その日の試合を時刻付きで並べる
+// 日ごとの勝敗履歴 (新しい日が上)。その日の試合を時刻付きで新しい順に並べる
 function HistoryDialog({ daily, today, onClose }) {
   const days = Object.keys(daily)
     .filter((d) => daily[d].w + daily[d].l > 0)
@@ -624,7 +624,7 @@ function HistoryDialog({ daily, today, onClose }) {
                 </div>
                 {daily[d].games?.length > 0 && (
                   <ol className="history-games">
-                    {daily[d].games.map((g, i) => {
+                    {[...daily[d].games].reverse().map((g, i) => {
                       const [role, name] = g.champ.split(":");
                       const time = new Date(g.t).toLocaleTimeString("ja-JP", {
                         hour: "2-digit",
