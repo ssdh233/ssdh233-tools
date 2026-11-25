@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { detectHpBar } from "../../lib/genshin-percentage/detect.mjs";
+import { addHistory, listHistory, HISTORY_LIMIT } from "../../lib/genshin-percentage/history.mjs";
 
 const ZOOM_PAD = 12; // px (in source scale) around the bar in the zoom view
 const ZOOM_WIDTH = 720;
@@ -14,12 +15,13 @@ export default function GenshinPercentage() {
   const [result, setResult] = useState(null);
   const [manual, setManual] = useState(null); // manual ratio override
   const [error, setError] = useState("");
+  const [history, setHistory] = useState([]); // [{ id, blob, createdAt, url }]
+  const [selectedId, setSelectedId] = useState(null);
   const mainRef = useRef(null);
   const zoomRef = useRef(null);
 
-  const loadFile = useCallback((file) => {
-    if (!file || !file.type.startsWith("image/")) return;
-    const url = URL.createObjectURL(file);
+  const showBlob = useCallback((blob) => {
+    const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
       const c = document.createElement("canvas");
@@ -41,6 +43,40 @@ export default function GenshinPercentage() {
     };
     img.src = url;
   }, []);
+
+  const applyHistory = useCallback((records) => {
+    setHistory((prev) => {
+      prev.forEach((r) => URL.revokeObjectURL(r.url));
+      return records.map((r) => ({ ...r, url: URL.createObjectURL(r.blob) }));
+    });
+  }, []);
+
+  const selectRecord = useCallback(
+    (record) => {
+      setSelectedId(record.id);
+      showBlob(record.blob);
+    },
+    [showBlob]
+  );
+
+  // Restore the latest image after a reload.
+  useEffect(() => {
+    listHistory().then((records) => {
+      applyHistory(records);
+      if (records[0]) selectRecord(records[0]);
+    });
+  }, [applyHistory, selectRecord]);
+
+  const loadFile = useCallback(
+    async (file) => {
+      if (!file || !file.type.startsWith("image/")) return;
+      showBlob(file);
+      const records = await addHistory(file);
+      applyHistory(records);
+      setSelectedId(records[0]?.id ?? null);
+    },
+    [showBlob, applyHistory]
+  );
 
   useEffect(() => {
     const onPaste = (e) => {
@@ -203,6 +239,45 @@ export default function GenshinPercentage() {
               ref={mainRef}
               style={{ width: "100%", marginTop: 16, display: "block" }}
             />
+          </>
+        )}
+
+        {history.length > 0 && (
+          <>
+            <h2 style={{ fontSize: 16, margin: "24px 0 8px" }}>
+              履歴（直近{HISTORY_LIMIT}枚）
+            </h2>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
+                gap: 8,
+              }}
+            >
+              {history.map((r) => (
+                <button
+                  key={r.id}
+                  onClick={() => selectRecord(r)}
+                  style={{
+                    padding: 0,
+                    border: `3px solid ${r.id === selectedId ? "#00b5d8" : "transparent"}`,
+                    borderRadius: 6,
+                    background: "none",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <img
+                    src={r.url}
+                    alt=""
+                    style={{ width: "100%", display: "block", borderRadius: 3 }}
+                  />
+                  <div style={{ fontSize: 12, color: "#666", padding: "2px 4px" }}>
+                    {new Date(r.createdAt).toLocaleString("ja-JP")}
+                  </div>
+                </button>
+              ))}
+            </div>
           </>
         )}
       </main>
