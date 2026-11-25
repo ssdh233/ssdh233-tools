@@ -6,6 +6,33 @@ import { addHistory, listHistory, HISTORY_LIMIT } from "../../lib/genshin-percen
 const ZOOM_PAD = 12; // px (in source scale) around the bar in the zoom view
 const ZOOM_WIDTH = 720;
 
+// Decodes an image blob and runs HP bar detection on it.
+function analyzeBlob(blob) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      try {
+        resolve({ img, result: detectHpBar({ data, width: c.width, height: c.height }), error: "" });
+      } catch (e) {
+        resolve({ img, result: null, error: String(e) });
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ img: null, result: null, error: "画像を読み込めませんでした" });
+    };
+    img.src = url;
+  });
+}
+
 function fmt(v) {
   return `${(v * 100).toFixed(1)}%`;
 }
@@ -19,36 +46,42 @@ export default function GenshinPercentage() {
   const [selectedId, setSelectedId] = useState(null);
   const mainRef = useRef(null);
   const zoomRef = useRef(null);
+  const analyzedRef = useRef(new Set()); // record ids already sent to detection
 
   const showBlob = useCallback((blob) => {
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-      const { data } = ctx.getImageData(0, 0, c.width, c.height);
-      try {
-        setResult(detectHpBar({ data, width: c.width, height: c.height }));
-        setError("");
-      } catch (e) {
-        setResult(null);
-        setError(String(e));
-      }
+    analyzeBlob(blob).then(({ img, result, error }) => {
+      setResult(result);
+      setError(error);
       setManual(null);
       setImage(img);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+    });
   }, []);
 
+  // Keeps object URLs and computed estimates for records already shown, and
+  // runs detection for new ones in the background.
   const applyHistory = useCallback((records) => {
     setHistory((prev) => {
-      prev.forEach((r) => URL.revokeObjectURL(r.url));
-      return records.map((r) => ({ ...r, url: URL.createObjectURL(r.blob) }));
+      const byId = new Map(prev.map((r) => [r.id, r]));
+      const keep = new Set(records.map((r) => r.id));
+      prev.forEach((r) => !keep.has(r.id) && URL.revokeObjectURL(r.url));
+      return records.map((r) => {
+        const old = byId.get(r.id);
+        return old ?? { ...r, url: URL.createObjectURL(r.blob), estimate: undefined };
+      });
     });
+    for (const r of records) {
+      if (analyzedRef.current.has(r.id)) continue;
+      analyzedRef.current.add(r.id);
+      analyzeBlob(r.blob).then(({ result }) => {
+        setHistory((prev) =>
+          prev.map((h) =>
+            h.id === r.id && h.estimate === undefined
+              ? { ...h, estimate: result ? result.estimate : null }
+              : h
+          )
+        );
+      });
+    }
   }, []);
 
   const selectRecord = useCallback(
@@ -277,8 +310,20 @@ export default function GenshinPercentage() {
                     alt=""
                     style={{ width: "100%", display: "block", borderRadius: 3 }}
                   />
-                  <div style={{ fontSize: 12, color: "#666", padding: "2px 4px" }}>
-                    {new Date(r.createdAt).toLocaleString("ja-JP")}
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "baseline",
+                      padding: "2px 4px",
+                    }}
+                  >
+                    <span style={{ fontSize: 16, fontWeight: "bold", color: "#222" }}>
+                      {r.estimate === undefined ? "…" : r.estimate === null ? "-" : fmt(r.estimate)}
+                    </span>
+                    <span style={{ fontSize: 12, color: "#666" }}>
+                      {new Date(r.createdAt).toLocaleString("ja-JP")}
+                    </span>
                   </div>
                 </button>
               ))}
