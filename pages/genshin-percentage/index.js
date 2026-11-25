@@ -102,16 +102,6 @@ export default function GenshinPercentage() {
     zctx.drawImage(image, sx, sy, sw, sh, 0, 0, zoom.width, zoom.height);
     const zx = (x) => (x - sx) * k;
 
-    // Uncertain range
-    if (manual == null && result.max - result.min > 0.005) {
-      zctx.fillStyle = "rgba(255, 255, 0, 0.35)";
-      zctx.fillRect(
-        zx(xAt(result.min)),
-        0,
-        zx(xAt(result.max)) - zx(xAt(result.min)),
-        zoom.height
-      );
-    }
     const marker = manual ?? result.estimate;
     zctx.strokeStyle = manual == null ? "#00e5ff" : "#ff00ff";
     zctx.lineWidth = 2;
@@ -141,8 +131,6 @@ export default function GenshinPercentage() {
     const ratio = (srcX - bar.left) / (bar.right - bar.left + 1);
     setManual(Math.min(1, Math.max(0, ratio)));
   };
-
-  const uncertain = result && result.max - result.min > 0.005;
 
   return (
     <>
@@ -196,8 +184,6 @@ export default function GenshinPercentage() {
                     手動指定（自動: {fmt(result.estimate)}）{" "}
                     <button onClick={() => setManual(null)}>自動に戻す</button>
                   </>
-                ) : uncertain ? (
-                  <>範囲 {fmt(result.min)} 〜 {fmt(result.max)}（ダメージ数字等で境界が隠れています）</>
                 ) : (
                   <>自動検出</>
                 )}
