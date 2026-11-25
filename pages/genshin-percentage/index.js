@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { detectHpBar } from "../../lib/genshin-percentage/detect.mjs";
-import { addHistory, listHistory, HISTORY_LIMIT } from "../../lib/genshin-percentage/history.mjs";
+import {
+  addHistory,
+  deleteHistory,
+  listHistory,
+  restoreHistory,
+  HISTORY_LIMIT,
+} from "../../lib/genshin-percentage/history.mjs";
 
 const ZOOM_PAD = 12; // px (in source scale) around the bar in the zoom view
 const ZOOM_WIDTH = 720;
@@ -20,7 +26,11 @@ function analyzeBlob(blob) {
       const { data } = ctx.getImageData(0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       try {
-        resolve({ img, result: detectHpBar({ data, width: c.width, height: c.height }), error: "" });
+        resolve({
+          img,
+          result: detectHpBar({ data, width: c.width, height: c.height }),
+          error: "",
+        });
       } catch (e) {
         resolve({ img, result: null, error: String(e) });
       }
@@ -44,6 +54,7 @@ export default function GenshinPercentage() {
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]); // [{ id, blob, createdAt, url }]
   const [selectedId, setSelectedId] = useState(null);
+  const [deleted, setDeleted] = useState([]); // undo stack of removed records
   const mainRef = useRef(null);
   const zoomRef = useRef(null);
   const analyzedRef = useRef(new Set()); // record ids already sent to detection
@@ -66,7 +77,9 @@ export default function GenshinPercentage() {
       prev.forEach((r) => !keep.has(r.id) && URL.revokeObjectURL(r.url));
       return records.map((r) => {
         const old = byId.get(r.id);
-        return old ?? { ...r, url: URL.createObjectURL(r.blob), estimate: undefined };
+        return (
+          old ?? { ...r, url: URL.createObjectURL(r.blob), estimate: undefined }
+        );
       });
     });
     for (const r of records) {
@@ -77,8 +90,8 @@ export default function GenshinPercentage() {
           prev.map((h) =>
             h.id === r.id && h.estimate === undefined
               ? { ...h, estimate: result ? result.estimate : null }
-              : h
-          )
+              : h,
+          ),
         );
       });
     }
@@ -89,7 +102,7 @@ export default function GenshinPercentage() {
       setSelectedId(record.id);
       showBlob(record.blob);
     },
-    [showBlob]
+    [showBlob],
   );
 
   // Restore the latest image after a reload.
@@ -99,6 +112,31 @@ export default function GenshinPercentage() {
       if (records[0]) selectRecord(records[0]);
     });
   }, [applyHistory, selectRecord]);
+
+  const removeRecord = async (record) => {
+    const records = await deleteHistory(record.id);
+    applyHistory(records);
+    setDeleted((d) => [...d, record]);
+    if (record.id === selectedId) {
+      if (records[0]) selectRecord(records[0]);
+      else {
+        setSelectedId(null);
+        setImage(null);
+        setResult(null);
+      }
+    }
+  };
+
+  const undoRemove = async () => {
+    const record = deleted[deleted.length - 1];
+    if (!record) return;
+    setDeleted((d) => d.slice(0, -1));
+    analyzedRef.current.delete(record.id);
+    const records = await restoreHistory(record);
+    applyHistory(records);
+    const restored = records.find((r) => r.id === record.id);
+    if (restored) selectRecord(restored);
+  };
 
   const loadFile = useCallback(
     async (file) => {
@@ -113,13 +151,13 @@ export default function GenshinPercentage() {
         showBlob(file);
       }
     },
-    [showBlob, applyHistory, selectRecord]
+    [showBlob, applyHistory, selectRecord],
   );
 
   useEffect(() => {
     const onPaste = (e) => {
       const item = [...(e.clipboardData?.items || [])].find((i) =>
-        i.type.startsWith("image/")
+        i.type.startsWith("image/"),
       );
       if (item) {
         e.preventDefault();
@@ -160,7 +198,7 @@ export default function GenshinPercentage() {
       bar.left - lw,
       bar.top - lw,
       width + lw * 2,
-      bar.bottom - bar.top + 1 + lw * 2
+      bar.bottom - bar.top + 1 + lw * 2,
     );
 
     const zoom = zoomRef.current;
@@ -219,7 +257,9 @@ export default function GenshinPercentage() {
           fontFamily: "sans-serif",
         }}
       >
-        <h1 style={{ fontSize: 22, margin: "8px 0 4px" }}>原神 ボスHP割合計算</h1>
+        <h1 style={{ fontSize: 22, margin: "8px 0 4px" }}>
+          原神 ボスHP割合計算
+        </h1>
         <p style={{ color: "gray", margin: "0 0 16px" }}>
           スクリーンショットを Ctrl+V で貼り付け（ドロップ・ファイル選択も可）
           <input
@@ -248,7 +288,14 @@ export default function GenshinPercentage() {
 
         {image && result && (
           <>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "baseline",
+                gap: 16,
+                flexWrap: "wrap",
+              }}
+            >
               <div style={{ fontSize: 48, fontWeight: "bold" }}>
                 {fmt(manual ?? result.estimate)}
               </div>
@@ -280,11 +327,24 @@ export default function GenshinPercentage() {
           </>
         )}
 
-        {history.length > 0 && (
+        {(history.length > 0 || deleted.length > 0) && (
           <>
-            <h2 style={{ fontSize: 16, margin: "24px 0 8px" }}>
-              履歴（直近{HISTORY_LIMIT}枚）
-            </h2>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                margin: "24px 0 8px",
+              }}
+            >
+              <h2 style={{ fontSize: 16, margin: 0 }}>
+                履歴（直近{HISTORY_LIMIT}枚）
+              </h2>
+              <button onClick={undoRemove} disabled={deleted.length === 0}>
+                削除を元に戻す
+                {deleted.length > 0 ? `（${deleted.length}）` : ""}
+              </button>
+            </div>
             <div
               style={{
                 display: "grid",
@@ -293,39 +353,77 @@ export default function GenshinPercentage() {
               }}
             >
               {history.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() => selectRecord(r)}
-                  style={{
-                    padding: 0,
-                    border: `3px solid ${r.id === selectedId ? "#00b5d8" : "transparent"}`,
-                    borderRadius: 6,
-                    background: "none",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                >
-                  <img
-                    src={r.url}
-                    alt=""
-                    style={{ width: "100%", display: "block", borderRadius: 3 }}
-                  />
-                  <div
+                <div key={r.id} style={{ position: "relative" }}>
+                  <button
+                    onClick={() => selectRecord(r)}
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "baseline",
-                      padding: "2px 4px",
+                      width: "100%",
+                      padding: 0,
+                      border: `3px solid ${r.id === selectedId ? "#00b5d8" : "transparent"}`,
+                      borderRadius: 6,
+                      background: "none",
+                      cursor: "pointer",
+                      textAlign: "left",
                     }}
                   >
-                    <span style={{ fontSize: 16, fontWeight: "bold", color: "#222" }}>
-                      {r.estimate === undefined ? "…" : r.estimate === null ? "-" : fmt(r.estimate)}
-                    </span>
-                    <span style={{ fontSize: 12, color: "#666" }}>
-                      {new Date(r.createdAt).toLocaleString("ja-JP")}
-                    </span>
-                  </div>
-                </button>
+                    <img
+                      src={r.url}
+                      alt=""
+                      style={{
+                        width: "100%",
+                        display: "block",
+                        borderRadius: 3,
+                      }}
+                    />
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "baseline",
+                        padding: "2px 4px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 16,
+                          fontWeight: "bold",
+                          color: "#222",
+                        }}
+                      >
+                        {r.estimate === undefined
+                          ? "…"
+                          : r.estimate === null
+                            ? "-"
+                            : fmt(r.estimate)}
+                      </span>
+                      <span style={{ fontSize: 12, color: "#666" }}>
+                        {new Date(r.createdAt).toLocaleString("ja-JP")}
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => removeRecord(r)}
+                    title="削除"
+                    aria-label="削除"
+                    style={{
+                      position: "absolute",
+                      top: 6,
+                      right: 6,
+                      width: 24,
+                      height: 24,
+                      padding: 0,
+                      border: "none",
+                      borderRadius: "50%",
+                      background: "rgba(0, 0, 0, 0.6)",
+                      color: "white",
+                      fontSize: 14,
+                      lineHeight: "24px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
               ))}
             </div>
           </>
