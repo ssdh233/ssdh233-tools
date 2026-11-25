@@ -70,12 +70,17 @@ export default function GenshinPercentage() {
   const loadFile = useCallback(
     async (file) => {
       if (!file || !file.type.startsWith("image/")) return;
-      showBlob(file);
-      const records = await addHistory(file);
+      const { records, id } = await addHistory(file);
       applyHistory(records);
-      setSelectedId(records[0]?.id ?? null);
+      // A duplicate paste resolves to the earlier record; show that one.
+      const existing = records.find((r) => r.id === id);
+      if (existing) selectRecord(existing);
+      else {
+        setSelectedId(null);
+        showBlob(file);
+      }
     },
-    [showBlob, applyHistory]
+    [showBlob, applyHistory, selectRecord]
   );
 
   useEffect(() => {
