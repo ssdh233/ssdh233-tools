@@ -100,6 +100,11 @@ const opggUrl = (role, name) =>
 const PICK_COUNT = { mid: 5, jg: 3 };
 const ROLE_LABEL = { mid: "MID", jg: "JUNGLE" };
 const STORAGE_KEY = "lol-pick";
+const PICK_COOLDOWN_MS = 30 * 60 * 1000;
+const formatDuration = (ms) => {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 const key = (role, name) => `${role}:${name}`;
 const genId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -180,6 +185,12 @@ export default function LolPick() {
   };
   useEffect(() => {
     const timer = setInterval(() => setToday(dayKey()), 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+  // クールダウンの残り時間表示用の現在時刻 (1秒ごと)
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -294,6 +305,8 @@ export default function LolPick() {
         if (i >= 0) gameLog = gameLog.filter((_, j) => j !== i);
       }
       return {
+        // 勝ち数が増えたらランダム選出のクールダウンを解除
+        ...(field === "w" && delta > 0 ? { pickedAt: null } : {}),
         records: { ...r, [key(role, name)]: { ...cur, [field]: next } },
         daily: {
           ...daily,
@@ -327,7 +340,12 @@ export default function LolPick() {
     return total;
   };
 
+  // ランダム選出のクールダウン (プロジェクトごと)。勝利 +1 で解除される
+  const pickCooldownLeft = project?.pickedAt
+    ? Math.max(0, project.pickedAt + PICK_COOLDOWN_MS - now)
+    : 0;
   const pick = () => {
+    if (pickCooldownLeft > 0) return;
     const result = {};
     for (const role of Object.keys(PICK_COUNT)) {
       // マーク中のチャンピオンは必ず含め、残りをランダムで埋める
@@ -340,7 +358,9 @@ export default function LolPick() {
         ...rest.slice(0, Math.max(0, PICK_COUNT[role] - marked.length)),
       ];
     }
-    setPicked(result);
+    const t = Date.now();
+    setNow(t);
+    updateProject({ picked: result, pickedAt: t });
   };
 
   const resetRecords = () => {
@@ -514,9 +534,15 @@ export default function LolPick() {
       <button
         className="primary"
         onClick={pick}
+        disabled={pickCooldownLeft > 0}
+        title={
+          pickCooldownLeft > 0 ? "30分に1回まで。勝利を記録すると解除" : undefined
+        }
         style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
       >
-        ランダム選出 (MID {PICK_COUNT.mid} / JG {PICK_COUNT.jg})
+        {pickCooldownLeft > 0
+          ? `ランダム選出 あと ${formatDuration(pickCooldownLeft)}（勝利で解除）`
+          : `ランダム選出 (MID ${PICK_COUNT.mid} / JG ${PICK_COUNT.jg})`}
       </button>
 
       {picked &&
