@@ -541,7 +541,7 @@ export default function LolPick() {
         style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
       >
         {pickCooldownLeft > 0
-          ? `ランダム選出 あと ${formatDuration(pickCooldownLeft)}（勝利で解除）`
+          ? `ランダム選出 ${formatDuration(pickCooldownLeft)}`
           : `ランダム選出 (MID ${PICK_COUNT.mid} / JG ${PICK_COUNT.jg})`}
       </button>
 
