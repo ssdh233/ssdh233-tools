@@ -305,8 +305,17 @@ export default function LolPick() {
         if (i >= 0) gameLog = gameLog.filter((_, j) => j !== i);
       }
       return {
-        // 勝ち数が増えたらランダム選出のクールダウンを解除
-        ...(field === "w" && delta > 0 ? { pickedAt: null } : {}),
+        // 勝ち数が増えたらそのロールのランダム選出のクールダウンを解除
+        ...(field === "w" && delta > 0
+          ? {
+              pickedAt: Object.fromEntries(
+                Object.keys(PICK_COUNT).map((r) => [
+                  r,
+                  r === role ? null : pickedAtOf(p, r) ?? null,
+                ])
+              ),
+            }
+          : {}),
         records: { ...r, [key(role, name)]: { ...cur, [field]: next } },
         daily: {
           ...daily,
@@ -340,27 +349,36 @@ export default function LolPick() {
     return total;
   };
 
-  // ランダム選出のクールダウン (プロジェクトごと)。勝利 +1 で解除される
-  const pickCooldownLeft = project?.pickedAt
-    ? Math.max(0, project.pickedAt + PICK_COOLDOWN_MS - now)
-    : 0;
-  const pick = () => {
-    if (pickCooldownLeft > 0) return;
-    const result = {};
-    for (const role of Object.keys(PICK_COUNT)) {
-      // マーク中のチャンピオンは必ず含め、残りをランダムで埋める
-      const marked = selectedOf(project.selected, role).filter((n) =>
-        POOL[role].includes(n)
-      );
-      const rest = shuffle(POOL[role].filter((n) => !marked.includes(n)));
-      result[role] = [
-        ...marked,
-        ...rest.slice(0, Math.max(0, PICK_COUNT[role] - marked.length)),
-      ];
-    }
+  // ランダム選出のクールダウン (プロジェクト・ロールごと)。そのロールで勝利 +1 すると解除
+  // pickedAt: { mid: 時刻(ms), jg: 時刻(ms) } (以前は両ロール共通の数値)
+  const pickedAtOf = (p, role) =>
+    typeof p?.pickedAt === "number" ? p.pickedAt : p?.pickedAt?.[role];
+  const pickCooldownLeft = (role) => {
+    const t = pickedAtOf(project, role);
+    return t ? Math.max(0, t + PICK_COOLDOWN_MS - now) : 0;
+  };
+  const pick = (role) => {
+    if (pickCooldownLeft(role) > 0) return;
+    // マーク中のチャンピオンは必ず含め、残りをランダムで埋める
+    const marked = selectedOf(project.selected, role).filter((n) =>
+      POOL[role].includes(n)
+    );
+    const rest = shuffle(POOL[role].filter((n) => !marked.includes(n)));
+    const result = [
+      ...marked,
+      ...rest.slice(0, Math.max(0, PICK_COUNT[role] - marked.length)),
+    ];
     const t = Date.now();
     setNow(t);
-    updateProject({ picked: result, pickedAt: t });
+    updateProject((p) => ({
+      picked: { ...p.picked, [role]: result },
+      pickedAt: Object.fromEntries(
+        Object.keys(PICK_COUNT).map((r) => [
+          r,
+          r === role ? t : pickedAtOf(p, r) ?? null,
+        ])
+      ),
+    }));
   };
 
   const resetRecords = () => {
@@ -531,22 +549,31 @@ export default function LolPick() {
         </div>
       </div>
 
-      <button
-        className="primary"
-        onClick={pick}
-        disabled={pickCooldownLeft > 0}
-        title={
-          pickCooldownLeft > 0 ? "30分に1回まで。勝利を記録すると解除" : undefined
-        }
-        style={{ fontSize: 18, padding: "10px 24px", width: "100%" }}
-      >
-        {pickCooldownLeft > 0
-          ? `ランダム選出 ${formatDuration(pickCooldownLeft)}`
-          : `ランダム選出 (MID ${PICK_COUNT.mid} / JG ${PICK_COUNT.jg})`}
-      </button>
+      <div style={{ display: "flex", gap: 8 }}>
+        {Object.keys(PICK_COUNT).map((role) => {
+          const left = pickCooldownLeft(role);
+          return (
+            <button
+              key={role}
+              className="primary"
+              onClick={() => pick(role)}
+              disabled={left > 0}
+              title={
+                left > 0 ? "30分に1回まで。勝利を記録すると解除" : undefined
+              }
+              style={{ fontSize: 18, padding: "10px 16px", flex: 1 }}
+            >
+              {ROLE_LABEL[role]}{" "}
+              {left > 0 ? formatDuration(left) : `ランダム ${PICK_COUNT[role]}`}
+            </button>
+          );
+        })}
+      </div>
 
       {picked &&
-        Object.keys(PICK_COUNT).map((role) => (
+        Object.keys(PICK_COUNT)
+          .filter((role) => Array.isArray(picked[role]))
+          .map((role) => (
           <section key={role} style={{ marginTop: 20 }}>
             <h2 className="section-title">{ROLE_LABEL[role]}</h2>
             {picked[role]
