@@ -8,16 +8,6 @@ export default function Home() {
         style={{ display: "flex", flexDirection: "column", marginBottom: 16 }}
       >
         <Item
-          href="/mahjong-souls-haifu-converter"
-          title="雀魂NAGA用牌譜変換器"
-          description="雀魂の牌譜をNAGAに認識できるように変換するもの"
-        />
-        <Item
-          href="/ffmpeg-concat-helper"
-          title="ffmpeg concat helper"
-          description="ffmpeg concat用のファイルリストを生成するもの"
-        />
-        <Item
           href="/popn-card"
           title="ポップンカード"
           description="ポップンミュージックのカードのメモ帳"
@@ -56,6 +46,11 @@ export default function Home() {
           href="/genshin-percentage"
           title="原神 ボスHP割合"
           description="スクショを貼り付けてボスの残りHP割合を計算"
+        />
+        <Item
+          href="/stg"
+          title="STG練習ツール"
+          description="STGの区間ごとの練習・本番の通過率を記録"
         />
       </div>
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
