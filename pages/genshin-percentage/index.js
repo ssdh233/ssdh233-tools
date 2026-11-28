@@ -100,6 +100,18 @@ export default function GenshinPercentage() {
   const [others, setOthers] = useState([]); // auto-detected non-boss bars
   const [regions, setRegions] = useState([]); // user-drawn boxes
   const [draft, setDraft] = useState(null); // box being dragged
+  const [showOthers, setShowOthers] = useState(true); // labels on other bars
+
+  useEffect(() => {
+    setShowOthers(localStorage.getItem("genshin-percentage:showOthers") !== "0");
+  }, []);
+
+  const toggleOthers = () => {
+    setShowOthers((v) => {
+      localStorage.setItem("genshin-percentage:showOthers", v ? "0" : "1");
+      return !v;
+    });
+  };
   const [manual, setManual] = useState(null); // manual ratio override
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]); // [{ id, blob, createdAt, url }]
@@ -298,7 +310,9 @@ export default function GenshinPercentage() {
     );
 
     const s = Math.min(image.naturalHeight / 1080, image.naturalWidth / 1920);
-    for (const b of [...others, ...measured]) drawBarLabel(mctx, b, s);
+    for (const b of [...(showOthers ? others : []), ...measured]) {
+      drawBarLabel(mctx, b, s);
+    }
     if (draft) {
       mctx.save();
       mctx.setLineDash([6, 4]);
@@ -312,7 +326,7 @@ export default function GenshinPercentage() {
       );
       mctx.restore();
     }
-  }, [image, result, others, measured, draft]);
+  }, [image, result, others, showOthers, measured, draft]);
 
   const toSource = (e) => {
     const canvas = mainRef.current;
@@ -449,6 +463,9 @@ export default function GenshinPercentage() {
               <span style={{ color: "gray", fontSize: 13 }}>
                 他のHPバーも自動で表示。見つからないバーはドラッグで囲むと計算（左端から枠の右端までを100%とする）
               </span>
+              <button onClick={toggleOthers}>
+                他のHPバーの%を{showOthers ? "隠す" : "表示"}
+              </button>
               {regions.length > 0 && (
                 <button onClick={() => setRegions((r) => r.slice(0, -1))}>
                   枠を1つ消す
