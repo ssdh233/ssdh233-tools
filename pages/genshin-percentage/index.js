@@ -419,6 +419,14 @@ export default function GenshinPercentage() {
                   <>自動検出</>
                 )}
               </div>
+              {others
+                .filter((b) => b.kind === "top-left")
+                .map((b) => (
+                  <div key="top-left" style={{ fontSize: 28 }}>
+                    <span style={{ color: "#555", fontSize: 16 }}>左上 </span>
+                    <b>{fmt(b.ratio)}</b>
+                  </div>
+                ))}
             </div>
 
             <p style={{ color: "gray", fontSize: 13, margin: "12px 0 4px" }}>
