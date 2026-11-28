@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import { detectHpBar } from "../../lib/genshin-percentage/detect.mjs";
+import {
+  detectOtherBars,
+  measureRegion,
+} from "../../lib/genshin-percentage/bars.mjs";
 import {
   addHistory,
   deleteHistory,
@@ -25,19 +29,29 @@ function analyzeBlob(blob) {
       ctx.drawImage(img, 0, 0);
       const { data } = ctx.getImageData(0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
+      const pixels = { data, width: c.width, height: c.height };
       try {
-        resolve({
-          img,
-          result: detectHpBar({ data, width: c.width, height: c.height }),
-          error: "",
-        });
+        const result = detectHpBar(pixels);
+        let others = [];
+        try {
+          others = detectOtherBars(pixels, result.bar);
+        } catch (e) {
+          console.error(e);
+        }
+        resolve({ img, pixels, result, others, error: "" });
       } catch (e) {
-        resolve({ img, result: null, error: String(e) });
+        resolve({ img, pixels, result: null, others: [], error: String(e) });
       }
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      resolve({ img: null, result: null, error: "画像を読み込めませんでした" });
+      resolve({
+        img: null,
+        pixels: null,
+        result: null,
+        others: [],
+        error: "画像を読み込めませんでした",
+      });
     };
     img.src = url;
   });
@@ -47,9 +61,45 @@ function fmt(v) {
   return `${(v * 100).toFixed(1)}%`;
 }
 
+const BAR_COLORS = { manual: "#ff00ff" };
+
+// Draws a box around a bar and its percentage beside it.
+function drawBarLabel(ctx, { kind, bar, ratio }, s) {
+  const color = BAR_COLORS[kind] ?? "#ffe600";
+  const lw = Math.max(2, 2 * s);
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = color;
+  ctx.strokeRect(
+    bar.left - lw,
+    bar.top - lw,
+    bar.right - bar.left + 1 + lw * 2,
+    bar.bottom - bar.top + 1 + lw * 2,
+  );
+  if (ratio == null) return;
+  const text = fmt(ratio);
+  const size = Math.max(14, Math.round(30 * s));
+  // Party bars sit next to the portraits, so label them on the left.
+  const onLeft = kind === "party";
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = onLeft ? "right" : "left";
+  const x = onLeft ? bar.left - 8 * s : bar.right + 8 * s;
+  const y = (bar.top + bar.bottom) / 2;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(3, size / 6);
+  ctx.strokeStyle = "black";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
 export default function GenshinPercentage() {
   const [image, setImage] = useState(null); // HTMLImageElement
   const [result, setResult] = useState(null);
+  const [pixels, setPixels] = useState(null); // { data, width, height }
+  const [others, setOthers] = useState([]); // auto-detected non-boss bars
+  const [regions, setRegions] = useState([]); // user-drawn boxes
+  const [draft, setDraft] = useState(null); // box being dragged
   const [manual, setManual] = useState(null); // manual ratio override
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]); // [{ id, blob, createdAt, url }]
@@ -60,8 +110,12 @@ export default function GenshinPercentage() {
   const analyzedRef = useRef(new Set()); // record ids already sent to detection
 
   const showBlob = useCallback((blob) => {
-    analyzeBlob(blob).then(({ img, result, error }) => {
+    analyzeBlob(blob).then(({ img, pixels, result, others, error }) => {
       setResult(result);
+      setPixels(pixels);
+      setOthers(others);
+      setRegions([]);
+      setDraft(null);
       setError(error);
       setManual(null);
       setImage(img);
@@ -179,27 +233,12 @@ export default function GenshinPercentage() {
     };
   }, [loadFile]);
 
-  // Draw the full screenshot and the zoomed bar with markers.
+  // Draw the zoomed boss bar with markers.
   useEffect(() => {
     if (!image || !result) return;
     const { bar } = result;
     const width = bar.right - bar.left + 1;
     const xAt = (ratio) => bar.left + ratio * width;
-
-    const main = mainRef.current;
-    main.width = image.naturalWidth;
-    main.height = image.naturalHeight;
-    const mctx = main.getContext("2d");
-    mctx.drawImage(image, 0, 0);
-    const lw = Math.max(2, image.naturalHeight / 400);
-    mctx.lineWidth = lw;
-    mctx.strokeStyle = "#00e5ff";
-    mctx.strokeRect(
-      bar.left - lw,
-      bar.top - lw,
-      width + lw * 2,
-      bar.bottom - bar.top + 1 + lw * 2,
-    );
 
     const zoom = zoomRef.current;
     const sx = bar.left - ZOOM_PAD;
@@ -232,6 +271,77 @@ export default function GenshinPercentage() {
     }
     zctx.setLineDash([]);
   }, [image, result, manual]);
+
+  const measured = useMemo(
+    () => (pixels ? regions.map((box) => measureRegion(pixels, box)) : []),
+    [pixels, regions],
+  );
+
+  // Draw the full screenshot with the boss bar box and the other bars'
+  // percentages beside them.
+  useEffect(() => {
+    if (!image || !result) return;
+    const { bar } = result;
+    const main = mainRef.current;
+    main.width = image.naturalWidth;
+    main.height = image.naturalHeight;
+    const mctx = main.getContext("2d");
+    mctx.drawImage(image, 0, 0);
+    const lw = Math.max(2, image.naturalHeight / 400);
+    mctx.lineWidth = lw;
+    mctx.strokeStyle = "#00e5ff";
+    mctx.strokeRect(
+      bar.left - lw,
+      bar.top - lw,
+      bar.right - bar.left + 1 + lw * 2,
+      bar.bottom - bar.top + 1 + lw * 2,
+    );
+
+    const s = Math.min(image.naturalHeight / 1080, image.naturalWidth / 1920);
+    for (const b of [...others, ...measured]) drawBarLabel(mctx, b, s);
+    if (draft) {
+      mctx.save();
+      mctx.setLineDash([6, 4]);
+      mctx.lineWidth = Math.max(2, 2 * s);
+      mctx.strokeStyle = "#ff00ff";
+      mctx.strokeRect(
+        Math.min(draft.left, draft.right),
+        Math.min(draft.top, draft.bottom),
+        Math.abs(draft.right - draft.left),
+        Math.abs(draft.bottom - draft.top),
+      );
+      mctx.restore();
+    }
+  }, [image, result, others, measured, draft]);
+
+  const toSource = (e) => {
+    const canvas = mainRef.current;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const onMainPointerDown = (e) => {
+    if (!pixels) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y } = toSource(e);
+    setDraft({ left: x, top: y, right: x, bottom: y });
+  };
+
+  const onMainPointerMove = (e) => {
+    if (!draft) return;
+    const { x, y } = toSource(e);
+    setDraft((d) => d && { ...d, right: x, bottom: y });
+  };
+
+  const onMainPointerUp = () => {
+    if (!draft) return;
+    const box = draft;
+    setDraft(null);
+    if (Math.abs(box.right - box.left) >= 5) setRegions((r) => [...r, box]);
+  };
 
   const onZoomClick = (e) => {
     if (!result) return;
@@ -320,9 +430,34 @@ export default function GenshinPercentage() {
               style={{ width: "100%", cursor: "crosshair", display: "block" }}
             />
 
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                margin: "16px 0 4px",
+              }}
+            >
+              <span style={{ color: "gray", fontSize: 13 }}>
+                他のHPバーも自動で表示。見つからないバーはドラッグで囲むと計算（左端から枠の右端までを100%とする）
+              </span>
+              {regions.length > 0 && (
+                <button onClick={() => setRegions((r) => r.slice(0, -1))}>
+                  枠を1つ消す
+                </button>
+              )}
+            </div>
             <canvas
               ref={mainRef}
-              style={{ width: "100%", marginTop: 16, display: "block" }}
+              onPointerDown={onMainPointerDown}
+              onPointerMove={onMainPointerMove}
+              onPointerUp={onMainPointerUp}
+              style={{
+                width: "100%",
+                display: "block",
+                cursor: "crosshair",
+                touchAction: "none",
+              }}
             />
           </>
         )}
