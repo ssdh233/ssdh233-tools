@@ -27,7 +27,7 @@ export default function Home() {
           description="ケルパニさんのスコアツールから改造したポップンスコアツール"
         />
         <Item
-          href="/popn-sudden"
+          href="https://ssdh233.me/popn-sudden/"
           title="ポップンSUDDEN計算"
           description="ポップン新筐体のSUDDEN+数値計算ツール"
         />
