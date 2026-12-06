@@ -2,8 +2,12 @@ import { FormField, Divider, Header, Button, Form } from 'semantic-ui-react'
 import 'semantic-ui-css/semantic.min.css'
 import { useEffect, useState, useRef } from 'react';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 
 function Page() {
+  // GitHub Pages では /ssdh233-tools が付く (actions/configure-pages が注入する)
+  const { basePath } = useRouter();
+
   const [high, setHigh] = useState("");
   const [low, setLow] = useState("");
   const [roof, setRoof] = useState(0);
@@ -31,6 +35,14 @@ function Page() {
     setIsStandalone(window.matchMedia("(display-mode: standalone)").matches);
   }, []);
 
+  useEffect(() => {
+    // dev ではキャッシュが邪魔になるので本番ビルドだけ登録する
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register(`${basePath}/popn-sudden-sw.js`, { scope: `${basePath}/popn-sudden` })
+      .catch((e) => console.error("Service Worker registration failed:", e));
+  }, [basePath]);
+
   const deferredPrompt = useRef();
 
   useEffect(() => {
@@ -45,9 +57,9 @@ function Page() {
 
   return <>
     <Head>
-      <link rel="manifest" href="/manifest.json" />
+      <link rel="manifest" href={`${basePath}/manifest.json`} />
       <meta name="theme-color" content="#000000" />
-      <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
+      <link rel="apple-touch-icon" href={`${basePath}/icons/icon-192x192.png`} />
     </Head>
     <main style={{
       maxWidth: 360,
