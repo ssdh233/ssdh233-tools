@@ -23,11 +23,6 @@ export default function Home() {
           description="ポップンミュージックのカードのメモ帳"
         />
         <Item
-          href="/counter"
-          title="カウンター"
-          description="シンプルなマルチカウンター"
-        />
-        <Item
           href="https://ssdh233.me/popn-score-tool"
           title="ポップンスコアツール"
           description="ケルパニさんのスコアツールから改造したポップンスコアツール"
