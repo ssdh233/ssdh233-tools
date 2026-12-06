@@ -56,13 +56,13 @@ export default function Home() {
           <>
             <Item
               href="http://localhost:3001/popn"
-              title="popn (local)"
-              description="localhost:3001/popn"
+              title="ポップン譜面管理"
+              description="譜面にマーク・タグ・実BPMを付けて、BPM帯ごとの統計と選曲に使う"
             />
             <Item
               href="http://localhost:3001/lol"
-              title="lol (local)"
-              description="localhost:3001/lol"
+              title="LoL ランダムピック"
+              description="MID/JGのチャンピオンをランダム選出、OP.GGの対面勝率とメモ付き"
             />
           </>
         )}
