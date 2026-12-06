@@ -38,11 +38,6 @@ export default function Home() {
           description="タップでカウントアップするシンプルなカウンター"
         />
         <Item
-          href="/lol-pick"
-          title="LoL ランダムピック"
-          description="Worlds 2026のMID/JGチャンピオンからランダム選出"
-        />
-        <Item
           href="/genshin-percentage"
           title="原神 ボスHP割合"
           description="スクショを貼り付けてボスの残りHP割合を計算"
