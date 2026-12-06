@@ -14,9 +14,8 @@ export default function Home() {
   return (
     <>
       <h2>自作ツール置き場</h2>
-      <div
-        style={{ display: "flex", flexDirection: "column", marginBottom: 16 }}
-      >
+      <h3>ポップン</h3>
+      <Section>
         <Item
           href="/popn-card"
           title="ポップンカード"
@@ -28,14 +27,17 @@ export default function Home() {
           description="ケルパニさんのスコアツールから改造したポップンスコアツール"
         />
         <Item
-          href="https://ssdh233.me/black"
-          title="BLACK"
-          description="真っ暗なだけ"
-        />
-        <Item
           href="/popn-sudden"
           title="ポップンSUDDEN計算"
           description="ポップン新筐体のSUDDEN+数値計算ツール"
+        />
+      </Section>
+      <h3>その他</h3>
+      <Section>
+        <Item
+          href="https://ssdh233.me/black"
+          title="BLACK"
+          description="真っ暗なだけ"
         />
         <Item
           href="/count"
@@ -52,13 +54,11 @@ export default function Home() {
           title="STG練習ツール"
           description="STGの区間ごとの練習・本番の通過率を記録"
         />
-      </div>
+      </Section>
       {isLocal && (
         <>
           <h3>ローカル</h3>
-          <div
-            style={{ display: "flex", flexDirection: "column", marginBottom: 16 }}
-          >
+          <Section>
             <Item
               href="http://localhost:3001/popn"
               title="ポップン譜面管理"
@@ -69,12 +69,20 @@ export default function Home() {
               title="LoL ランダムピック"
               description="MID/JGのチャンピオンをランダム選出、OP.GGの対面勝率とメモ付き"
             />
-          </div>
+          </Section>
         </>
       )}
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
       <a href="https://ssdh233.me">Home</a>
     </>
+  );
+}
+
+function Section({ children }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", marginBottom: 16 }}>
+      {children}
+    </div>
   );
 }
 
