@@ -1,6 +1,16 @@
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 
 export default function Home() {
+  // ローカルで開いているときだけ localhost:3001 のツールへのリンクを出す
+  // (SSR と表示が食い違わないよう、マウント後に判定する)
+  const [isLocal, setIsLocal] = useState(false);
+  useEffect(() => {
+    setIsLocal(LOCAL_HOSTS.includes(window.location.hostname));
+  }, []);
+
   return (
     <>
       <h2>自作ツール置き場</h2>
@@ -47,6 +57,20 @@ export default function Home() {
           title="STG練習ツール"
           description="STGの区間ごとの練習・本番の通過率を記録"
         />
+        {isLocal && (
+          <>
+            <Item
+              href="http://localhost:3001/popn"
+              title="popn (local)"
+              description="localhost:3001/popn"
+            />
+            <Item
+              href="http://localhost:3001/lol"
+              title="lol (local)"
+              description="localhost:3001/lol"
+            />
+          </>
+        )}
       </div>
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
       <a href="https://ssdh233.me">Home</a>
