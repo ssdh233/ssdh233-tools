@@ -52,8 +52,13 @@ export default function Home() {
           title="STG練習ツール"
           description="STGの区間ごとの練習・本番の通過率を記録"
         />
-        {isLocal && (
-          <>
+      </div>
+      {isLocal && (
+        <>
+          <h3>ローカル</h3>
+          <div
+            style={{ display: "flex", flexDirection: "column", marginBottom: 16 }}
+          >
             <Item
               href="http://localhost:3001/popn"
               title="ポップン譜面管理"
@@ -64,9 +69,9 @@ export default function Home() {
               title="LoL ランダムピック"
               description="MID/JGのチャンピオンをランダム選出、OP.GGの対面勝率とメモ付き"
             />
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
       <a href="https://github.com/ssdh233/ssdh233-tools" style={{ marginRight: 8 }}>Github</a>
       <a href="https://ssdh233.me">Home</a>
     </>
